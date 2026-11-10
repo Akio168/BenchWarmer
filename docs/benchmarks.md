@@ -1,0 +1,87 @@
+# On-device benchmarks (Redmi Note 13 4G)
+
+Add a row after every model or pipeline change.
+
+| Date | Model | Input size | Quantization | Delegate | ms/frame | End-to-end FPS | Notes |
+|---|---|---|---|---|---|---|---|
+| 2026-11-10 | none (camera only, Phase 0) | 640×480 analysis | – | – | – | 30.5 | Baseline: CameraX preview + analysis, no models. |
+| 2026-11-10 | MediaPipe pose_landmarker_lite (float16 .task) | 480×640 upright | FP16 | GPU / CPU | 80–180 | 5–17 | **INVALID – phone thermal status SEVERE (3), skin 46 °C, charging.** Re-run cool. Bitmap convert+rotate also 12–50 ms while throttled. |
+| 2026-11-10 | yolo11n stock COCO | 320 | FP32 | GPU+CPU (GPU-only failed) | 90.5 | 8.9 | YOLO only. Thermal OK (0). Fast-charging over USB. |
+| 2026-11-10 | yolo11n stock COCO | 320 | INT8 | GPU+CPU (GPU-only failed) | 53.7 | 13.0 | YOLO only. Thermal OK (0). |
+| 2026-11-10 | yolo26n stock COCO | 320 | FP32 | GPU+CPU (GPU-only failed) | 89.6 | 9.4 | YOLO only. Thermal OK (0). |
+| 2026-11-10 | yolo26n stock COCO | 320 | INT8 | GPU+CPU | 89.1 | 9.1 | YOLO only. Thermal SEVERE (3) – throttled. |
+| 2026-11-10 | yolo11n stock COCO | 320 | FP32 | CPU (XNNPACK, 4 thr) | 100.2 | 8.1 | YOLO only. Thermal SEVERE (3). |
+| 2026-11-10 | yolo11n stock COCO | 320 | INT8 | CPU (XNNPACK, 4 thr) | 60.8 | 12.2 | YOLO only. Thermal SEVERE (3). |
+| 2026-11-10 | yolo26n stock COCO | 320 | FP32 | CPU (XNNPACK, 4 thr) | 105.8 | 7.7 | YOLO only. Thermal SEVERE (3). |
+| 2026-11-10 | yolo26n stock COCO | 320 | INT8 | CPU (XNNPACK, 4 thr) | 53.8 | 13.4 | YOLO only. Thermal SEVERE (3) – best result despite throttling. |
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | GPU, every frame | 86.6 | 9.0 | Pose only. Thermal SEVERE (3). |
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | CPU, every frame | 80.2 | 10.5 | Pose only. Thermal SEVERE (3). |
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | GPU, every 2nd frame | 66.8 | 18.7 | Pose only. Thermal SEVERE (3). |
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | CPU, every 2nd frame | 81.4 | 16.5 | Pose only. Thermal SEVERE (3). |
+
+### 2026-11-10 findings (Phase 1, first real run)
+- Phone was **fast-charging over USB**; thermal went OK → SEVERE in < 1 min of inference. Re-test unplugged (Wi-Fi adb) before drawing thermal conclusions.
+- **GPU-only never works** for the YOLO exports on the Adreno 610: LiteRT falls back to GPU+CPU (some layers unsupported), which is no faster than CPU.
+- **INT8 is ~40% faster than FP32** (54–61 ms vs 90–106 ms). FP32 is out.
+- yolo11n vs yolo26n INT8: same speed (~54 ms). Choose between them on Phase 2 accuracy (mAP for `ball`).
+- Pose lite: ~80 ms per run on this chip when throttled. Every-2nd-frame helps.
+- Bitmap convert + rotate costs ~12 ms every frame – pure overhead, to be removed.
+- Sequential YOLO INT8 (54) + pose every 2nd (~40 avg) + convert (12) ≈ 110 ms ≈ 9 FPS → **below the 15 FPS target**. Needs: run pose (GPU) in parallel with YOLO (CPU), drop the bitmap copy, possibly pose every 3rd frame.
+- 416 input is not affordable; **stay at 320**.
+
+### 2026-11-10 — after speed fixes (reused bitmaps, pose on its own thread in parallel with YOLO)
+Person in view (developer, close-up). Thermal OK (0) for the whole run. Phone charging over USB.
+
+| Date | Model | Input size | Quantization | Delegate | ms/frame | End-to-end FPS | Notes |
+|---|---|---|---|---|---|---|---|
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | GPU, every frame | 62.9 | 13.1 | Pose only, person tracked. |
+| 2026-11-10 | MediaPipe pose lite | full frame | FP16 | CPU, every frame | 72.7 | 11.3 | Pose only, person tracked. |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose GPU every frame | 81.5 total (YOLO 59, pose 71) | 11.8 | Parallel. |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose CPU every frame | 99.2 total (YOLO 61, pose 89) | 9.7 | Both on CPU compete. |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose GPU every 2nd | 83.4 total (YOLO 60, pose 82) | **12.5** | **Best so far.** |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose CPU every 2nd | 83.3 total | 11.5 | |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose GPU every 3rd | 74.7 total | 12.4 | No gain over every 2nd: YOLO is now the limit. |
+| 2026-11-10 | yolo26n INT8 + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose CPU every 3rd | 80.6 total | 11.7 | |
+
+Findings:
+- Pose with a person in view: 63 ms GPU / 73 ms CPU (no person = 100–120 ms: detector re-runs every frame).
+- Pose on GPU + YOLO on CPU in parallel is the right split (both on CPU fight for cores).
+- Bitmap convert is now 9 ms (fast-copy path confirmed, rowStride 2560); rotation draw is most of it.
+- Ceiling now ≈ YOLO (~58) + convert (~9) + overhead ≈ 75 ms ≈ 13 FPS. **15 FPS needs a cheaper YOLO** (skip rotation, smaller input e.g. 256, or get YOLO fully onto the GPU).
+
+### 2026-11-10 — rotation folded into YOLO's letterbox draw; pose rotates its own copy on the pose thread
+Person in view. Thermal OK (0) throughout. Phone charging over USB. Single ~14 s samples (±~5 ms noise).
+
+| Date | Model | Input size | Quantization | Delegate | ms/frame | End-to-end FPS | Notes |
+|---|---|---|---|---|---|---|---|
+| 2026-11-10 | yolo26n stock | 320 | INT8 | CPU | 65.6 total (infer 58) | 14.8 | YOLO only. Bitmap convert 9 → 0.5 ms. |
+| 2026-11-10 | yolo26n stock | 320 | INT8 | GPU+CPU | 59.5 total (infer 53) | 15.9 | YOLO only. Fastest YOLO when cool (earlier 89 ms was throttled). |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO GPU+CPU ∥ pose GPU every 2nd | 82.0 total | 10.6 | |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO GPU+CPU ∥ pose GPU every 3rd | 66.1 total (YOLO 55, pose 74) | **15.1** | **Best – meets 15 FPS target. New app default.** |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose GPU every 3rd | 84.9 total | 11.1 | |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO GPU+CPU ∥ pose CPU every 3rd | 74.4 total | 12.4 | |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO CPU ∥ pose CPU every 3rd | 76.0 total | 13.7 | |
+| 2026-11-10 | yolo26n + pose | 320 / full | INT8 / FP16 | YOLO GPU+CPU ∥ pose GPU every frame | 88.2 total | 11.3 | |
+
+Findings:
+- Skipping the separate rotation step removed ~9 ms/frame.
+- GPU-only YOLO still fails ("Failed to compile model" from LiteRT – an op the Adreno 610 GPU delegate can't run); GPU+CPU partitioning works and is the fastest for INT8 when the phone is cool.
+- Pose is the remaining bottleneck (~75–90 ms per run, and it slows YOLO a bit while running).
+- **Phase 1 decision: yolo26n (or yolo11n) nano, 320, INT8, LiteRT GPU+CPU; pose lite on GPU every 3rd frame → ~15 FPS.** Still to confirm with a longer run and a 20-min thermal test (unplugged). 256 input pending export.
+
+### 2026-11-10 — 20-minute heat test (unplugged, Wi-Fi adb)
+App default: yolo26n 320 INT8 (LiteRT GPU+CPU) ∥ pose lite GPU every 3rd frame. Phone unplugged the whole time,
+app on screen the whole time, mostly no person in view (pose ≈ 94 ms = detector re-running → slightly pessimistic).
+Raw log (every 30 s): `docs/data/2026-11-10_heat_test_20min.csv`.
+
+| Phase | Samples | Avg FPS | YOLO ms | Pose ms | Total ms |
+|---|---|---|---|---|---|
+| Thermal OK (0–4.5 min) | 8 | 13.1 | 56.1 | 94.9 | 73.7 |
+| Thermal SEVERE (4.8–20 min) | 30 | 12.1 | 62.9 | 93.4 | 80.7 |
+| Whole run | 38 | 12.3 | 61.5 | 93.7 | 79.2 |
+
+Findings:
+- **Thermal status went OK → SEVERE (3) after ~4.8 min even unplugged**, and stayed there; skin sensor ≈ 46.6 °C. Charging was not the whole cause. Never reached CRITICAL; no crash, no shutdown.
+- FPS stayed 11–14 while throttled (one dip to 5). **Fails the CLAUDE.md budget** (≥15 FPS sustained, no overheating in 20 min).
+- Temperature columns other than skin look frozen in this log: the script read Android's *cached* temperature list. Fix the parsing before the next thermal test; thermal *status* is reliable.
+- Implication for design: don't run both models flat-out. Mode-specific pipelines (shot mode = YOLO, pose only around a shot; dribble mode = pose + light ball check), idle/low-rate when no ball, try 256 input, lower brightness.

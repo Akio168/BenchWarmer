@@ -1,0 +1,33 @@
+# --- Android / Gradle ---
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# --- Android Studio / IntelliJ ---
+.idea/
+*.iml
+.kotlin/
+
+# --- ML (datasets and weights live in Google Drive) ---
+ml/data/
+ml/runs/
+*.pt
+*.onnx
+*.zip
+.ipynb_checkpoints/
+__pycache__/
+*.tflite
+# Exception: the final model the app ships with (stock benchmark models stay out of git)
+!android/app/src/main/assets/detector.tflite
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
