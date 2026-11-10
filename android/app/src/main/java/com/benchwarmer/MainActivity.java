@@ -1,0 +1,183 @@
+package com.benchwarmer;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.util.Log;
+import android.widget.TextView;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.view.PreviewView;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.benchwarmer.camera.CameraSession;
+import com.benchwarmer.camera.FpsCounter;
+import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.ml.VisionPipeline;
+import com.benchwarmer.ui.OverlayView;
+
+/**
+ * Phase 1 screen: camera preview + YOLO boxes + pose skeleton + benchmark readout.
+ *
+ * An "Activity" is one screen of an Android app. onCreate() runs when the screen is created.
+ */
+public class MainActivity extends AppCompatActivity {
+
+    private static final String TAG = "MainActivity";
+
+    private PreviewView previewView;
+    private OverlayView overlayView;
+    private TextView statusText;
+    private CameraSession cameraSession;
+    private VisionPipeline pipeline; // created on the analysis thread (model loading is slow)
+
+    private final FpsCounter fpsCounter = new FpsCounter(); // only touched on the analysis thread
+    private final FrameConverter frameConverter = new FrameConverter(); // analysis thread only
+    private PowerManager powerManager;
+    private long hudFrames = 0; // only touched on the analysis thread
+
+    /*
+     * Android 6+ requires asking the user for camera permission at runtime.
+     * registerForActivityResult sets up the permission popup; the lambda runs with the answer.
+     * It must be created when the Activity is created (here, as a field), not later.
+     */
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    startCamera();
+                } else {
+                    statusText.setText("Camera permission is needed.\nAllow it in Settings → Apps → BenchWarmer.");
+                }
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        WindowCompat.enableEdgeToEdge(getWindow());
+        setContentView(R.layout.activity_main);
+
+        // Keep the text and buttons out from under the status bar / navigation bar.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+
+        previewView = findViewById(R.id.previewView);
+        overlayView = findViewById(R.id.overlayView);
+        statusText = findViewById(R.id.statusText);
+        cameraSession = new CameraSession(this);
+        powerManager = getSystemService(PowerManager.class);
+
+        // The pipeline object is cheap to create; the models load lazily on the first frame.
+        pipeline = new VisionPipeline(this);
+        findViewById(R.id.detectorButton).setOnClickListener(v -> pipeline.cycleDetector());
+        findViewById(R.id.poseButton).setOnClickListener(v -> pipeline.cyclePose());
+        Log.i("Bench", pipeline.describeOptions());
+        applyBenchmarkExtras(getIntent());
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    /**
+     * Lets a benchmark script choose the settings without tapping, e.g.:
+     *   adb shell am start -n com.benchwarmer/.MainActivity --ei detector 2 --ei pose 4
+     * (numbers = positions in the lists printed to logcat under the "Bench" tag).
+     * An "Intent" is Android's message for starting a screen; "extras" are values attached to it.
+     */
+    private void applyBenchmarkExtras(Intent intent) {
+        if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
+            pipeline.selectOptions(intent.getIntExtra("detector", -1), intent.getIntExtra("pose", -1));
+        }
+    }
+
+    /** Called instead of onCreate when the app is already open and gets a new Intent. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        applyBenchmarkExtras(intent);
+    }
+
+    private void startCamera() {
+        statusText.setText("Loading models…");
+        // "this::analyzeFrame" passes our method as the analyzer: CameraX calls it for every frame.
+        cameraSession.start(this, previewView, this::analyzeFrame);
+    }
+
+    /**
+     * Runs on the background analysis thread for every camera frame.
+     * Because the camera uses KEEP_ONLY_LATEST, while this method is busy newer frames simply
+     * replace older ones, so the FPS measured here is the real end-to-end pipeline FPS.
+     */
+    private void analyzeFrame(ImageProxy image) {
+        try {
+            fpsCounter.onFrame(System.nanoTime());
+
+            long t0 = System.nanoTime();
+            Bitmap frame = frameConverter.toRawBitmap(image); // sideways + reused: don't recycle
+            int rotation = image.getImageInfo().getRotationDegrees();
+            double convertMs = (System.nanoTime() - t0) / 1e6;
+            long timestampMs = image.getImageInfo().getTimestamp() / 1_000_000L;
+
+            VisionPipeline.FrameResult result =
+                    pipeline.process(frame, rotation, timestampMs, convertMs, fpsCounter.getFps());
+
+            String hud = result.hud + "\nThermal: " + thermalStatus();
+            if (++hudFrames % 30 == 0) {
+                Log.i("Bench", "Thermal: " + thermalStatus());
+            }
+            // Views may only be changed on the UI thread, so hand the update over to it.
+            runOnUiThread(() -> {
+                overlayView.setResult(result);
+                statusText.setText(hud);
+            });
+        } catch (RuntimeException e) {
+            // Log instead of crashing the whole app if one frame goes wrong.
+            Log.e(TAG, "Frame analysis failed", e);
+        } finally {
+            // Always close the frame, or CameraX stops sending new ones.
+            image.close();
+        }
+    }
+
+    /**
+     * How hot the phone is, as Android reports it. From "moderate" upward Android slows the
+     * CPU/GPU down (throttling), so benchmark numbers taken then are worse than normal.
+     * The API exists from Android 10 (API 29); our minSdk is 26, so check the version first.
+     */
+    private String thermalStatus() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return "n/a";
+        }
+        switch (powerManager.getCurrentThermalStatus()) {
+            case PowerManager.THERMAL_STATUS_NONE: return "OK";
+            case PowerManager.THERMAL_STATUS_LIGHT: return "light";
+            case PowerManager.THERMAL_STATUS_MODERATE: return "MODERATE (throttling)";
+            case PowerManager.THERMAL_STATUS_SEVERE: return "SEVERE (throttling)";
+            default: return "CRITICAL (throttling)";
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Close the models on the analysis thread, after any frame that is still running.
+        cameraSession.shutdown(pipeline::close);
+    }
+}

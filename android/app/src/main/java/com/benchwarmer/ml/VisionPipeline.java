@@ -1,0 +1,346 @@
+package com.benchwarmer.ml;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.util.Log;
+
+import com.benchwarmer.camera.FrameConverter;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/**
+ * Phase 1 benchmark pipeline: runs the YOLO detector and the pose model on each frame,
+ * measures how long each step takes, and lets the user switch model / accelerator live
+ * so we can compare them on the real phone.
+ *
+ * Parallelism: YOLO runs on the CPU and pose (usually) on the GPU, so they don't compete -
+ * pose runs on its own thread at the same time as YOLO. A frame then costs roughly
+ * max(YOLO, pose) instead of YOLO + pose. All pose calls (create, detect, close) happen on
+ * that one pose thread, because MediaPipe's GPU mode is tied to the thread that created it.
+ *
+ * Threading: process() and close() run on the camera analysis thread. The UI thread only
+ * calls cycleDetector()/cyclePose(), which just bump a "requested" counter (volatile = safe to
+ * read from another thread); the analysis thread applies the change before the next frame.
+ */
+public final class VisionPipeline implements AutoCloseable {
+
+    private static final String TAG = "Bench"; // filter logcat with: adb logcat -s Bench
+    public static final float SCORE_THRESHOLD = 0.35f;
+    public static final float IOU_THRESHOLD = 0.5f;
+
+    /** One detector choice: which .tflite file on which accelerator (asset == null → off). */
+    public static final class DetectorOption {
+        final String asset;
+        final YoloDetector.Backend backend;
+
+        DetectorOption(String asset, YoloDetector.Backend backend) {
+            this.asset = asset;
+            this.backend = backend;
+        }
+
+        @Override
+        public String toString() {
+            return asset == null ? "off" : asset + " [" + backend + "]";
+        }
+    }
+
+    /** One pose choice: on/off, GPU or CPU, and run it every frame or every 2nd frame. */
+    public static final class PoseOption {
+        final boolean enabled, gpu;
+        final int everyNFrames;
+
+        PoseOption(boolean enabled, boolean gpu, int everyNFrames) {
+            this.enabled = enabled;
+            this.gpu = gpu;
+            this.everyNFrames = everyNFrames;
+        }
+
+        @Override
+        public String toString() {
+            if (!enabled) return "off";
+            return (gpu ? "GPU" : "CPU") + (everyNFrames == 1 ? ", every frame" : ", every " + everyNFrames + " frames");
+        }
+    }
+
+    /** Everything the screen needs to draw one processed frame. Immutable → safe to pass to the UI thread. */
+    public static final class FrameResult {
+        public final int frameWidth, frameHeight;
+        public final List<Detection> detections;
+        public final PoseResult pose; // null if pose is off or nobody found
+        public final String hud;
+
+        FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud) {
+            this.frameWidth = w;
+            this.frameHeight = h;
+            this.detections = detections;
+            this.pose = pose;
+            this.hud = hud;
+        }
+    }
+
+    private final Context context;
+    private final List<DetectorOption> detectorOptions = new ArrayList<>();
+    private final List<PoseOption> poseOptions = Arrays.asList(
+            new PoseOption(true, true, 1),
+            new PoseOption(true, false, 1),
+            new PoseOption(true, true, 2),
+            new PoseOption(true, false, 2),
+            new PoseOption(false, false, 1),
+            new PoseOption(true, true, 3),   // index 5 = default (fastest, see benchmarks.md)
+            new PoseOption(true, false, 3));
+    private static final int DEFAULT_POSE_OPTION = 5;
+
+    private volatile int requestedDetector = 0;
+    private volatile int requestedPose = 0;
+    private int loadedDetector = -1, loadedPose = -1;
+
+    private YoloDetector detector;
+    private PoseEstimator pose; // created, used and closed only on poseExecutor
+    private final ExecutorService poseExecutor = Executors.newSingleThreadExecutor();
+    private final FrameConverter poseRotator = new FrameConverter(); // used on the pose thread only
+    private String detectorStatus = "";
+    private PoseResult lastPose;
+    private long frameCount = 0;
+
+    private final MovingAverage detPreMs = new MovingAverage(0.1);
+    private final MovingAverage detInferMs = new MovingAverage(0.1);
+    private final MovingAverage detPostMs = new MovingAverage(0.1);
+    private final MovingAverage poseMs = new MovingAverage(0.1);
+    private final MovingAverage convertMs = new MovingAverage(0.1);
+    private final MovingAverage totalMs = new MovingAverage(0.1);
+
+    public VisionPipeline(Context context) {
+        this.context = context.getApplicationContext();
+        // Every .tflite file found in assets/ becomes a choice, once on GPU and once on CPU.
+        List<String> models = new ArrayList<>();
+        try {
+            String[] files = this.context.getAssets().list("");
+            if (files != null) {
+                for (String f : files) if (f.endsWith(".tflite")) models.add(f);
+            }
+        } catch (IOException e) {
+            Log.e(TAG, "Can't list assets", e);
+        }
+        Collections.sort(models);
+        for (String m : models) {
+            detectorOptions.add(new DetectorOption(m, YoloDetector.Backend.GPU));
+            detectorOptions.add(new DetectorOption(m, YoloDetector.Backend.CPU));
+        }
+        detectorOptions.add(new DetectorOption(null, null));
+        // Start with the fastest setting from docs/benchmarks.md (2026-11-10): yolo26n INT8 with
+        // the GPU backend (runs as GPU+CPU), plus pose on the GPU every 3rd frame → ~15 FPS.
+        requestedDetector = findDetector("yolo26n_320_int8", YoloDetector.Backend.GPU);
+        if (requestedDetector < 0) requestedDetector = findDetector("int8", YoloDetector.Backend.GPU);
+        if (requestedDetector < 0) requestedDetector = 0;
+        requestedPose = DEFAULT_POSE_OPTION;
+        if (models.isEmpty()) {
+            detectorStatus = "no .tflite in assets/ – see ml/notebooks/00_export_stock_yolo.ipynb";
+        }
+    }
+
+    /**
+     * Picks a setting by number (used for scripted benchmarks over adb, see MainActivity).
+     * Out-of-range numbers are ignored. Takes effect on the next frame.
+     */
+    public void selectOptions(int detectorIndex, int poseIndex) {
+        if (detectorIndex >= 0 && detectorIndex < detectorOptions.size()) requestedDetector = detectorIndex;
+        if (poseIndex >= 0 && poseIndex < poseOptions.size()) requestedPose = poseIndex;
+    }
+
+    /** Lists the numbered choices, for the log. */
+    public String describeOptions() {
+        StringBuilder sb = new StringBuilder("Detector options:");
+        for (int i = 0; i < detectorOptions.size(); i++) sb.append(" ").append(i).append("=").append(detectorOptions.get(i));
+        sb.append(" | Pose options:");
+        for (int i = 0; i < poseOptions.size(); i++) sb.append(" ").append(i).append("=").append(poseOptions.get(i));
+        return sb.toString();
+    }
+
+    /** Index of the first detector option whose file name contains {@code namepart}, or -1. */
+    private int findDetector(String namePart, YoloDetector.Backend backend) {
+        for (int i = 0; i < detectorOptions.size(); i++) {
+            DetectorOption o = detectorOptions.get(i);
+            if (o.asset != null && o.asset.contains(namePart) && o.backend == backend) return i;
+        }
+        return -1;
+    }
+
+    /** Called from the UI thread (button tap). Takes effect on the next frame. */
+    public void cycleDetector() {
+        requestedDetector = (requestedDetector + 1) % detectorOptions.size();
+    }
+
+    /** Called from the UI thread (button tap). Takes effect on the next frame. */
+    public void cyclePose() {
+        requestedPose = (requestedPose + 1) % poseOptions.size();
+    }
+
+    /**
+     * Runs the models on one upright frame.
+     *
+     * @param convertMillis how long converting the camera image to a Bitmap took (for the HUD)
+     * @param analysisFps   frames per second the analysis thread is managing (end-to-end)
+     */
+    public FrameResult process(Bitmap frame, int rotation, long timestampMs, double convertMillis,
+                               double analysisFps) {
+        long start = System.nanoTime();
+        applyRequestedOptions();
+        convertMs.add(convertMillis);
+
+        // Start pose on its own thread first, so it runs while YOLO runs below.
+        PoseOption poseOpt = poseOptions.get(loadedPose);
+        Future<PoseResult> poseFuture = null;
+        if (pose != null && frameCount % poseOpt.everyNFrames == 0) {
+            final PoseEstimator p = pose; // lambdas may only use "final" local variables
+            // Pose needs an upright picture; rotate it here on the pose thread, in parallel with YOLO.
+            poseFuture = poseExecutor.submit(() -> p.detect(poseRotator.rotate(frame, rotation), timestampMs));
+        }
+
+        List<Detection> detections = Collections.emptyList();
+        if (detector != null) {
+            try {
+                detections = detector.detect(frame, rotation, CocoLabels.NAMES, SCORE_THRESHOLD, IOU_THRESHOLD);
+                detPreMs.add(detector.getLastPreprocessMs());
+                detInferMs.add(detector.getLastInferenceMs());
+                detPostMs.add(detector.getLastPostprocessMs());
+            } catch (Exception e) {
+                Log.e(TAG, "Detector failed, turning it off", e);
+                detectorStatus = "error: " + e.getMessage();
+                detector.close();
+                detector = null;
+            }
+        }
+
+        // Wait for pose to finish (it must be done before the frame Bitmap is reused).
+        if (poseFuture != null) {
+            try {
+                lastPose = poseFuture.get();
+                poseMs.add(pose.getLastInferenceMs());
+            } catch (ExecutionException | InterruptedException e) {
+                Log.e(TAG, "Pose failed", e);
+            }
+        }
+        frameCount++;
+
+        totalMs.add((System.nanoTime() - start) / 1e6 + convertMillis);
+        int uprightW = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
+        int uprightH = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
+        String hud = buildHud(uprightW, uprightH, analysisFps);
+        if (frameCount % 30 == 0) {
+            Log.i(TAG, hud.replace("\n", " | "));
+        }
+        return new FrameResult(uprightW, uprightH, detections,
+                pose != null ? lastPose : null, hud);
+    }
+
+    /** (Re)loads models if the user tapped a button since the last frame. */
+    private void applyRequestedOptions() {
+        int det = requestedDetector;
+        if (det != loadedDetector) {
+            if (detector != null) {
+                detector.close();
+                detector = null;
+            }
+            DetectorOption opt = detectorOptions.get(det);
+            if (opt.asset != null) {
+                try {
+                    detector = YoloDetector.create(context, opt.asset,
+                            ModelInfo.inputSizeFromFileName(opt.asset), opt.backend);
+                    detectorStatus = "";
+                    Log.i(TAG, "Loaded " + opt + " → active: " + detector.getActiveAccelerator());
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to load " + opt, e);
+                    detectorStatus = "load failed: " + e.getMessage();
+                }
+            } else if (!detectorStatus.startsWith("no .tflite")) {
+                detectorStatus = "";
+            }
+            loadedDetector = det;
+            detPreMs.reset();
+            detInferMs.reset();
+            detPostMs.reset();
+            totalMs.reset();
+        }
+
+        int p = requestedPose;
+        if (p != loadedPose) {
+            PoseOption opt = poseOptions.get(p);
+            boolean needNewModel = loadedPose < 0 || pose == null
+                    || poseOptions.get(loadedPose).gpu != opt.gpu || !opt.enabled;
+            if (needNewModel && pose != null) {
+                final PoseEstimator old = pose;
+                onPoseThread(() -> {
+                    old.close();
+                    return null;
+                });
+                pose = null;
+            }
+            if (opt.enabled && pose == null) {
+                pose = onPoseThread(() -> PoseEstimator.create(context, opt.gpu));
+                if (pose != null) {
+                    Log.i(TAG, "Pose " + opt + " → active: " + pose.getActiveDelegate());
+                }
+            }
+            lastPose = null;
+            loadedPose = p;
+            poseMs.reset();
+            totalMs.reset();
+        }
+    }
+
+    private String buildHud(int frameW, int frameH, double analysisFps) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.US, "Pipeline: %.1f FPS  (%d×%d)  total %.1f ms\n",
+                analysisFps, frameW, frameH, totalMs.get()));
+        DetectorOption d = detectorOptions.get(loadedDetector);
+        if (detector != null) {
+            sb.append(String.format(Locale.US, "YOLO %s [%s]\n  infer %.1f ms  pre %.1f  post %.1f\n",
+                    d.asset, detector.getActiveAccelerator(),
+                    detInferMs.get(), detPreMs.get(), detPostMs.get()));
+        } else {
+            sb.append("YOLO: ").append(detectorStatus.isEmpty() ? "off" : detectorStatus).append('\n');
+        }
+        PoseOption p = poseOptions.get(loadedPose);
+        if (pose != null) {
+            sb.append(String.format(Locale.US, "Pose [%s]%s  %.1f ms",
+                    pose.getActiveDelegate(),
+                    p.everyNFrames == 1 ? "" : " every " + p.everyNFrames, poseMs.get()));
+        } else {
+            sb.append("Pose: off");
+        }
+        sb.append(String.format(Locale.US, "\nBitmap convert %.1f ms", convertMs.get()));
+        return sb.toString();
+    }
+
+    /** Runs a task on the pose thread and waits for its result (null if it failed). */
+    private <T> T onPoseThread(Callable<T> task) {
+        try {
+            return poseExecutor.submit(task).get();
+        } catch (ExecutionException | InterruptedException e) {
+            Log.e(TAG, "Pose thread task failed", e);
+            return null;
+        }
+    }
+
+    @Override
+    public void close() {
+        if (detector != null) detector.close();
+        detector = null;
+        final PoseEstimator p = pose;
+        pose = null;
+        if (p != null) {
+            poseExecutor.execute(p::close);
+        }
+        poseExecutor.shutdown();
+    }
+}

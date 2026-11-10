@@ -1,0 +1,198 @@
+# BenchWarmer — Project Brief for Claude Code
+
+On-device (edge AI) basketball training app for Android. The phone's camera watches the
+player, a computer vision model runs **locally on the phone** (no server), and the app:
+
+1. **Shot tracker** – detects shot attempts and whether each was a make or a miss, in real time,
+   and shows live accuracy (makes / attempts, %).
+2. **Shot map** – a top-down half-court chart marking where each shot was taken from
+   (green = make, red = miss), with per-zone percentages.
+3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
+   player must touch them with a hand while keeping the dribble going, earning points.
+
+Project status: **Phase 1 done (2026-11-10)** — next up is Phase 2 (see "Progress log" at the end).
+The developer is **learning Java and Android** — explain
+non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
+clever code.
+
+---
+
+## Hard constraints (do not change without asking)
+
+| Area | Decision |
+|---|---|
+| App language | **Java only** for app source (no Kotlin files in `src/`). Gradle build scripts may use the Android Studio default (Kotlin DSL `.kts`). |
+| Platform | Native Android app, built in Android Studio. minSdk 26, target latest stable SDK. |
+| Target device | **Redmi Note 13 4G** — Snapdragon 685, Adreno 610 GPU, 6–8 GB RAM. This is a mid/low-tier chip: every model and pipeline choice must be benchmarked on it. |
+| Inference | 100% on-device. No cloud inference, no network required to play. |
+| ML training | Python in **Google Colab** (free T4 GPU). Training code lives in `ml/` as notebooks + scripts. Nothing heavy is trained locally. |
+| Performance budget | Camera preview ≥ 24 FPS; detection ≥ 15 FPS end-to-end; app must not overheat the phone in a 20-min session. |
+
+---
+
+## Technical architecture
+
+### On-device models
+- **Object detector (custom-trained):** Ultralytics YOLO nano (`yolo26n` or `yolo11n`), classes:
+  `ball`, `rim`, and optionally `person`. Exported to **LiteRT (`.tflite`)**, INT8-quantized,
+  input size **320×320** to start (try 416 only if FPS allows).
+  - Export: `model.export(format="litert", quantize=8, data="data.yaml")`
+    (falls back to `format="tflite", int8=True` on older Ultralytics versions).
+  - Export must run on Linux x86_64 — i.e. in Colab, not on Windows.
+- **Pose model (pretrained, no training):** **MediaPipe Pose Landmarker (lite)** via the
+  MediaPipe Tasks **Java** API. Used for: feet position (shot map), wrists/hands (dribble game),
+  and shooting-motion cues.
+- Runtime: LiteRT Java API. Try GPU delegate first, fall back to XNNPACK CPU (4 threads).
+  Log which delegate is active and per-frame latency.
+
+### App pipeline (per camera frame)
+```
+CameraX (ImageAnalysis, YUV, KEEP_ONLY_LATEST)
+  → resize/letterbox to 320×320
+  → YOLO detector  ─┐
+  → Pose landmarker ─┤ (pose can run every 2nd frame to save compute)
+                     ↓
+  Tracker (ball track with simple Kalman/centroid tracker, rim position smoothed)
+                     ↓
+  Mode logic:  ShotDetector  |  DribbleGame
+                     ↓
+  OverlayView (Canvas drawing) + Session stats → Room database
+```
+
+### Shot detection logic (rule-based, on top of detections)
+- Phone on a tripod, side/behind-angle view where both shooter and rim are visible. Camera is
+  **fixed** during a session.
+- **Attempt:** ball leaves the shooter's hands (ball–wrist distance increases) and rises above
+  shoulder height.
+- **Make:** the ball's trajectory passes *above* the rim box, then crosses the rim box
+  *downward* through its center region, then appears below the rim.
+- **Miss:** attempt detected but no make within ~2 s, or ball bounces away from rim region.
+- Keep the thresholds in one config class so they're easy to tune. Write unit tests for this
+  logic using recorded ball-position sequences (pure Java, no Android dependency).
+
+### Shot map
+- **Calibration step** before a session: user taps 4 known court points on the camera image
+  (e.g. the 4 corners of the paint/key). Compute a **homography** (image → court coordinates).
+- Shot location = player's feet midpoint (pose ankles) at the moment of release, projected
+  through the homography onto a standard half court (FIBA dimensions by default).
+- Render the half court with Canvas; dots colored by result; zone stats (paint, mid-range,
+  3-pt, corners).
+
+### Dribble trainer
+- Phone placed in front of the player (front or rear camera, user chooses).
+- Targets spawn at random screen positions inside reachable zones; touching = wrist/hand
+  landmark enters the target circle. Obstacles = zones the hand must avoid.
+- Points only count while dribbling is "live": the ball must keep bouncing (detected vertical
+  oscillation of the ball track). Losing the dribble pauses scoring.
+- Game modes: timed (30/60 s), levels with increasing speed/target count. Save high scores.
+
+### Persistence
+- Room (SQLite) entities: `Session`, `Shot(x, y, made, timestamp)`, `DribbleRun(score, duration)`.
+- History screen: past sessions, accuracy trend.
+
+---
+
+## Repository layout (to be created)
+```
+benchwarmer/
+├── CLAUDE.md
+├── README.md
+├── android/                 # Android Studio project (Java)
+│   └── app/src/main/
+│       ├── java/com/benchwarmer/
+│       │   ├── camera/      # CameraX setup, frame conversion
+│       │   ├── ml/          # Detector, PoseEstimator, model loading, benchmarks
+│       │   ├── tracking/    # BallTracker, Kalman filter
+│       │   ├── shots/       # ShotDetector, Homography, ShotMapView
+│       │   ├── dribble/     # DribbleGame, targets, scoring
+│       │   ├── data/        # Room entities, DAOs
+│       │   └── ui/          # Activities/Fragments, OverlayView
+│       └── assets/          # detector.tflite, pose_landmarker_lite.task
+├── ml/
+│   ├── notebooks/           # Colab notebooks (01_dataset, 02_train, 03_export, 04_eval)
+│   ├── scripts/             # reusable .py (dataset merge, export, benchmark)
+│   ├── configs/             # data.yaml, training hyperparams
+│   └── README.md            # how to run in Colab
+└── docs/                    # decisions, benchmark results, calibration notes
+```
+Large files (datasets, weights) are **not** committed — they live in Google Drive. Only the final
+`.tflite` used by the app goes into `android/app/src/main/assets/` (or is downloaded by a script).
+
+---
+
+## ML workflow (Colab)
+1. **Dataset:** start from public basketball ball/rim datasets (e.g. Roboflow Universe, YOLO
+   format), then add frames from the developer's own court footage, filmed from the same tripod
+   angle the app will use. Label with Roboflow or CVAT. Target ≥ 1,500 labeled images to start.
+2. **Train:** YOLO nano, imgsz=320 (also try 416), ~100 epochs on T4, save to Drive.
+3. **Export:** LiteRT INT8 with calibration data; also keep an FP16 version for comparison.
+4. **Evaluate:** mAP for `ball` and `rim` separately (small fast ball is the hard class);
+   then benchmark on the phone.
+5. Notebooks must: mount Drive, be re-runnable top to bottom, and checkpoint so a Colab
+   disconnect doesn't lose progress.
+
+---
+
+## Build roadmap (work in this order)
+- **Phase 0 – Setup:** repo, Android Studio project, CameraX preview on the phone.
+- **Phase 1 – Edge AI proof:** run a stock YOLO nano `.tflite` + MediaPipe Pose on the
+  Redmi Note 13; show boxes/landmarks; display FPS and latency. *Decide model size here.*
+- **Phase 2 – Custom detector:** dataset + Colab training of ball/rim model; swap it in.
+- **Phase 3 – Shot tracker:** tracker + make/miss logic + live accuracy HUD. Test with recorded videos.
+- **Phase 4 – Shot map:** calibration UI, homography, court view, Room storage.
+- **Phase 5 – Dribble trainer:** targets, collision, dribble-alive check, scoring, levels.
+- **Phase 6 – Polish:** history screen, settings, thermal/battery testing, README.
+
+Don't start a phase until the previous one runs on the real phone.
+
+---
+
+## Working rules for Claude Code
+- Ask before changing any "hard constraint" above or adding a new major dependency.
+- Keep CV/game logic in plain Java classes with no Android imports, so it's unit-testable
+  (JUnit). Android-specific code stays in `camera/`, `ui/`, `data/`.
+- Every model change must be followed by an on-device benchmark note in `docs/benchmarks.md`
+  (model, input size, quantization, delegate, ms/frame, FPS).
+- Never block the UI thread; inference runs on a background executor.
+- When generating Colab code, write it as notebooks in `ml/notebooks/` (or `.py` in
+  `ml/scripts/` called from notebooks). If a Colab MCP connection is available, use it to run
+  them; otherwise tell the developer exactly what to run.
+- Licensing note: Ultralytics YOLO is AGPL-3.0 — fine for a personal/open-source learning
+  project; flag it if the project is ever going commercial.
+
+---
+
+## Progress log
+**2026-11-08 — Phase 0 complete**
+- Repo at `C:\Users\linsh\Projects\BenchWarmer` (moved out of OneDrive to avoid sync/file-lock issues). `git init` done. (First commit made 2026-11-10 at the end of Phase 1, on `main`.)
+- Android project in `android/` (Empty Views Activity, Java, package `com.benchwarmer`, minSdk 26, targetSdk 37, AGP 9.5.1).
+- CameraX 1.6.2 live preview + analysis-FPS readout runs on the Redmi Note 13 (model 23124RA7EO). Code: `camera/CameraSession.java`, `camera/FpsCounter.java` (+ JUnit test), `MainActivity.java`.
+- Baseline camera FPS not yet recorded in `docs/benchmarks.md` — ask the developer for the number.
+- Build from CLI: set `JAVA_HOME=C:\Program Files\Android\Android Studio\jbr`, then `android\gradlew.bat assembleDebug testDebugUnitTest`.
+- Emulator and system images were deleted to save disk space (~28 GB free on C:). Always test on the real phone; don't create emulators.
+- Xiaomi phone setup done: USB debugging + "Install via USB" are on.
+- **Next:** Phase 1 — stock YOLO nano `.tflite` + MediaPipe Pose on device, boxes/landmarks overlay, ms/frame + FPS, pick model size.
+
+**2026-11-10 — Phase 1 complete**
+- Baseline camera FPS recorded: 30.5 (640×480).
+- Added MediaPipe tasks-vision 1.2.2 + LiteRT 2.3.2 (`CompiledModel` API; GPU → GPU+CPU → CPU fallback). Code in `ml/` (`VisionPipeline`, `YoloDetector`, `PoseEstimator`, pure-Java `YoloOutputParser`/`Letterbox`/`MovingAverage` + tests), `ui/OverlayView`, `camera/FrameConverter`.
+- Benchmark screen: "Switch YOLO" / "Switch pose" buttons cycle model × accelerator; HUD + logcat tag `Bench` show ms/frame, active accelerator, thermal status.
+- Pose runs on device. First numbers were taken while the phone was thermally SEVERE (throttled) → invalid, re-measure cool.
+- Stock YOLO `.tflite` files: exported with `ml/notebooks/00_export_stock_yolo.ipynb` in Colab → Drive `MyDrive/BenchWarmer/models/stock/` → copied into `android/app/src/main/assets/` (git-ignored).
+- `adb shell input tap` is blocked on this Xiaomi unless "USB debugging (Security settings)" is enabled.
+- Stock models exported (Ultralytics now has no FP16 export → FP32 + INT8). Exports are **NCHW** input [1,3,320,320], output [1,84,2100] for both yolo11n and yolo26n (`YoloDetector.CHANNELS_FIRST = true`).
+- Scripted benchmarks: `adb shell am force-stop com.benchwarmer` then `am start -n com.benchwarmer/.MainActivity --ei detector N --ei pose M` (indexes logged under `Bench`). Must force-stop first or the extras are ignored.
+- First real benchmark (see `docs/benchmarks.md`): INT8 ≈ 54 ms vs FP32 ≈ 90 ms; GPU-only fails → GPU+CPU no faster than CPU; pose ≈ 80 ms; phone hits thermal SEVERE in < 1 min while fast-charging. **Decision so far: nano, 320, INT8, CPU.** yolo11n vs yolo26n undecided (same speed).
+- Speed fixes done: reused Bitmaps; no separate rotation (YOLO folds rotation into its letterbox matrix, pose rotates its own copy on the pose thread); pose runs on its own thread in parallel with YOLO. Input size per model read from file name (`ModelInfo`, e.g. `_256_`).
+- **Phase 1 result: ~15 FPS** with yolo26n 320 INT8 on LiteRT GPU+CPU + pose lite on GPU every 3rd frame (now the app default). GPU-only YOLO fails to compile on the Adreno 610. Pose (~75–90 ms) is the bottleneck.
+- **20-min heat test (unplugged) done:** thermal SEVERE after ~4.8 min, avg 12.3 FPS (12.1 while throttled), no crash. Fails the ≥15 FPS / no-overheat budget → pipelines must be mode-specific and "lazy" (see `docs/benchmarks.md`). Wi-Fi adb: `adb tcpip 5555` + `adb connect 10.32.6.155:5555` (IP may change).
+- **Phase 1 decisions:** YOLO nano at **320, INT8**, LiteRT GPU+CPU (GPU-only fails on Adreno 610); pose lite on GPU, throttled (every 3rd frame); pose and YOLO in parallel threads. yolo11n vs yolo26n: same speed → choose by Phase 2 accuracy (`ball` mAP). 256 input: export prepared in the notebook, benchmark alongside the custom model.
+- **Carried forward (not Phase 2 work):** sustained load is too high (SEVERE after ~5 min). Phase 3/5 must use mode-specific "lazy" pipelines: shot mode = YOLO, pose only around a shot; dribble mode = pose + light ball check; low rate when no ball. Fix the heat-test script's temperature parsing (it read cached values).
+- **First git commit** made (Phase 0 + Phase 1 work). Model files (`*.tflite`) stay git-ignored; `pose_landmarker_lite.task` is committed so the app builds as-is.
+- **Stopped here (2026-11-10).** Phase 2 not started.
+
+**Phase 2 plan (agreed with the developer, not started)**
+- Developer: create a Roboflow account (keep the API key in Colab, never in chat/repo); film 10–20 min of tripod footage (landscape, side/behind angle, rim + shooter in frame, makes/misses/airballs, several spots, the real lighting).
+- Claude: notebooks `01_dataset` (public Roboflow ball/rim data + frame extraction ~1 in 10 + merge), `02_train` (GPU T4, yolo11n + yolo26n, checkpoint to Drive), `03_export` (INT8 .tflite at 320, plus 256), `04_eval` (ball vs rim mAP separately).
+- **Labeling is semi-automatic:** rim labeled once per clip and copied to all frames (fixed camera); ball pre-labeled by Roboflow auto-label / text-prompted detector (Grounding DINO or YOLO-World) / a first model trained on public data; developer only reviews and corrects; scripts flag suspicious labels (missing ball between frames, odd box sizes, moving rim). Target ~300–500 own images + public data ≥ 1,500 total.
+- Can start on public data only, before the developer's footage exists.
