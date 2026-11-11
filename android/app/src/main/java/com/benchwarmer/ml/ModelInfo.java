@@ -20,6 +20,17 @@ public final class ModelInfo {
     private ModelInfo() {
     }
 
+    /** Our own detector's classes (order fixed by ml/notebooks/01_dataset: 0 = ball, 1 = rim). */
+    public static final String[] BALL_RIM_LABELS = {"ball", "rim"};
+
+    /**
+     * Class names for a model file: our ball/rim models have "ballrim" in their name
+     * (e.g. yolo26n_320_ballrim_v1_int8.tflite); everything else is a stock COCO model.
+     */
+    public static String[] labelsForFileName(String fileName) {
+        return fileName.contains("ballrim") ? BALL_RIM_LABELS : CocoLabels.NAMES;
+    }
+
     /** Input size encoded in the file name, or 320 if there is none. */
     public static int inputSizeFromFileName(String fileName) {
         Matcher m = SIZE.matcher(fileName);

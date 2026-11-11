@@ -14,6 +14,14 @@ public class ModelInfoTest {
     }
 
     @Test
+    public void ballRimModelsGetBallRimLabels() {
+        assertEquals("ball", ModelInfo.labelsForFileName("yolo26n_320_ballrim_v1_int8.tflite")[0]);
+        assertEquals("rim", ModelInfo.labelsForFileName("yolo26n_256_ballrim_v1_int8.tflite")[1]);
+        assertEquals("person", ModelInfo.labelsForFileName("yolo26n_320_int8.tflite")[0]); // COCO
+        assertEquals(256, ModelInfo.inputSizeFromFileName("yolo26n_256_ballrim_v1_int8.tflite"));
+    }
+
+    @Test
     public void defaultsTo320() {
         assertEquals(320, ModelInfo.inputSizeFromFileName("detector.tflite"));
         assertEquals(320, ModelInfo.inputSizeFromFileName("yolo11n_int8.tflite"));

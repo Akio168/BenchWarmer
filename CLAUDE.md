@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 1 done (2026-11-10)** — next up is Phase 2 (see "Progress log" at the end).
+Project status: **Phase 2 in progress** (Phase 1 done 2026-11-10; see "Progress log" at the end).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -189,10 +189,18 @@ Don't start a phase until the previous one runs on the real phone.
 - **Phase 1 decisions:** YOLO nano at **320, INT8**, LiteRT GPU+CPU (GPU-only fails on Adreno 610); pose lite on GPU, throttled (every 3rd frame); pose and YOLO in parallel threads. yolo11n vs yolo26n: same speed → choose by Phase 2 accuracy (`ball` mAP). 256 input: export prepared in the notebook, benchmark alongside the custom model.
 - **Carried forward (not Phase 2 work):** sustained load is too high (SEVERE after ~5 min). Phase 3/5 must use mode-specific "lazy" pipelines: shot mode = YOLO, pose only around a shot; dribble mode = pose + light ball check; low rate when no ball. Fix the heat-test script's temperature parsing (it read cached values).
 - **First git commit** made (Phase 0 + Phase 1 work). Model files (`*.tflite`) stay git-ignored; `pose_landmarker_lite.task` is committed so the app builds as-is.
-- **Stopped here (2026-11-10).** Phase 2 not started.
 
-**Phase 2 plan (agreed with the developer, not started)**
+**Phase 2 plan (agreed with the developer)**
 - Developer: create a Roboflow account (keep the API key in Colab, never in chat/repo); film 10–20 min of tripod footage (landscape, side/behind angle, rim + shooter in frame, makes/misses/airballs, several spots, the real lighting).
 - Claude: notebooks `01_dataset` (public Roboflow ball/rim data + frame extraction ~1 in 10 + merge), `02_train` (GPU T4, yolo11n + yolo26n, checkpoint to Drive), `03_export` (INT8 .tflite at 320, plus 256), `04_eval` (ball vs rim mAP separately).
 - **Labeling is semi-automatic:** rim labeled once per clip and copied to all frames (fixed camera); ball pre-labeled by Roboflow auto-label / text-prompted detector (Grounding DINO or YOLO-World) / a first model trained on public data; developer only reviews and corrects; scripts flag suspicious labels (missing ball between frames, odd box sizes, moving rim). Target ~300–500 own images + public data ≥ 1,500 total.
 - Can start on public data only, before the developer's footage exists.
+
+**2026-11-11/12 — Phase 2 in progress**
+- `01_dataset`: Roboflow Universe sources `computer-vision-d5fjh/basketball-detection-dn6fg` v4 (`ball`, `basket`→rim) + `personal-project-effcw/basketball-hoop-ball-and-player-5axdt` v1 (`ball`, `hoop`→rim). Arizona "Basketball Shooting Robot" rejected (only v1, rim-only labels → unlabeled balls). Notebook skips any source missing ball or rim. Result `MyDrive/BenchWarmer/datasets/bw_ballrim_v1.zip`: 8,798 images (train 6,920 / val 1,241 / test 637), ~7.9k ball + ~9.7k rim boxes; ball median width 14 px at 320, 23% under 8 px. Credits in `docs/datasets.md`.
+- `02_train` (T4, 100 epochs, 320, from COCO weights, ~70 min each). Test set: **yolo26n ball mAP50 0.832 (P 0.945, R 0.760), rim 0.994**; yolo11n ball 0.819 (R 0.724), rim 0.993. **yolo26n chosen.** mAP plateaued ~epoch 60. Weights: `MyDrive/BenchWarmer/runs/yolo26n_320_ballrim_v1/weights/best.pt`. Ball recall (misses ~1 in 4, likely small/blurred) is the weak spot → own footage + tracker in Phase 3.
+- Notebook generators live in `ml/scripts/nbgen/make_0X.py` (edit those, then regenerate the `.ipynb`).
+- App: labels chosen by file name (`ModelInfo.labelsForFileName`: "ballrim" → ball/rim, else COCO); default detector prefers `yolo26n_320_ballrim*`.
+- `03_export` done: `MyDrive/BenchWarmer/models/ballrim_v1/yolo26n_{320,256}_ballrim_v1_int8.tflite` (in `assets/`, git-ignored). INT8 test: 320 ball mAP50 0.821 / R 0.762, rim 0.994; 256 ball 0.746 / R 0.673.
+- **Runs on the phone** as the app default: 320 YOLO ~51–58 ms (14.5–16.9 FPS alone), 256 ~35 ms (22.8 FPS); with pose every 3rd ≈ 14 FPS. Live test on a video: ball 86%, rim 90%; ball hidden in the net not detected.
+- **Next:** `04_eval` (where the ball is missed: small/blurred), developer's own tripod footage + semi-automatic labeling → `ballrim_v2`; real-hoop test on court. Then Phase 3.
