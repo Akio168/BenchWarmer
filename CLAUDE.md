@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 2 in progress** (Phase 1 done 2026-11-10; see "Progress log" at the end).
+Project status: **Phase 2 — model v1 running on the phone; own-footage work still open** (Phase 1 done 2026-11-10; see "Progress log" at the end).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -203,4 +203,14 @@ Don't start a phase until the previous one runs on the real phone.
 - App: labels chosen by file name (`ModelInfo.labelsForFileName`: "ballrim" → ball/rim, else COCO); default detector prefers `yolo26n_320_ballrim*`.
 - `03_export` done: `MyDrive/BenchWarmer/models/ballrim_v1/yolo26n_{320,256}_ballrim_v1_int8.tflite` (in `assets/`, git-ignored). INT8 test: 320 ball mAP50 0.821 / R 0.762, rim 0.994; 256 ball 0.746 / R 0.673.
 - **Runs on the phone** as the app default: 320 YOLO ~51–58 ms (14.5–16.9 FPS alone), 256 ~35 ms (22.8 FPS); with pose every 3rd ≈ 14 FPS. Live test on a video: ball 86%, rim 90%; ball hidden in the net not detected.
-- **Next:** `04_eval` (where the ball is missed: small/blurred), developer's own tripod footage + semi-automatic labeling → `ballrim_v2`; real-hoop test on court. Then Phase 3.
+- Committed and pushed to GitHub (`deccd51` + this log update).
+
+**▶ STOPPED HERE (2026-11-12). Resume from this list.**
+- Done in Phase 2: dataset v1, training, export, model running live in the app (default detector).
+- **Open items (not started):**
+  1. Developer films own footage on a real court (tripod, landscape, side/behind, rim + shooter in frame, makes/misses, 10–20 min). One session can serve both Phase 2 v2 training images and Phase 3 test videos.
+  2. Real-hoop test of `ballrim_v1` on the phone (so far only tested on a video on a monitor).
+  3. Semi-automatic labeling pipeline for own footage (frame extraction, rim once per clip, ball pre-labels, label checks) → `ballrim_v2` training + compare with v1.
+  4. `04_eval` notebook (which balls are missed: size/blur breakdown).
+- **Decision pending (ask the developer):** Claude suggested marking Phase 2 "v1 done" and starting Phase 3 parts that need no footage (ball tracker, make/miss logic with unit tests) while footage is pending. Developer has not decided yet.
+- Housekeeping: developer should empty Google Drive trash (temporary `tmp-share …tflite` copies). Optional: delete `MyDrive/BenchWarmer/datasets/raw/basketball-shooting-robot-v1` (rejected dataset).
