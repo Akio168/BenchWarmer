@@ -139,7 +139,9 @@ public final class VisionPipeline implements AutoCloseable {
         detectorOptions.add(new DetectorOption(null, null));
         // Start with the fastest setting from docs/benchmarks.md (2026-11-10): yolo26n INT8 with
         // the GPU backend (runs as GPU+CPU), plus pose on the GPU every 3rd frame → ~15 FPS.
-        requestedDetector = findDetector("yolo26n_320_int8", YoloDetector.Backend.GPU);
+        // Prefer our own ball/rim model (Phase 2); fall back to the stock COCO model.
+        requestedDetector = findDetector("yolo26n_320_ballrim", YoloDetector.Backend.GPU);
+        if (requestedDetector < 0) requestedDetector = findDetector("yolo26n_320_int8", YoloDetector.Backend.GPU);
         if (requestedDetector < 0) requestedDetector = findDetector("int8", YoloDetector.Backend.GPU);
         if (requestedDetector < 0) requestedDetector = 0;
         requestedPose = DEFAULT_POSE_OPTION;
@@ -209,7 +211,8 @@ public final class VisionPipeline implements AutoCloseable {
         List<Detection> detections = Collections.emptyList();
         if (detector != null) {
             try {
-                detections = detector.detect(frame, rotation, CocoLabels.NAMES, SCORE_THRESHOLD, IOU_THRESHOLD);
+                String[] labels = ModelInfo.labelsForFileName(detectorOptions.get(loadedDetector).asset);
+                detections = detector.detect(frame, rotation, labels, SCORE_THRESHOLD, IOU_THRESHOLD);
                 detPreMs.add(detector.getLastPreprocessMs());
                 detInferMs.add(detector.getLastInferenceMs());
                 detPostMs.add(detector.getLastPostprocessMs());

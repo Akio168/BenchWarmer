@@ -85,3 +85,18 @@ Findings:
 - FPS stayed 11–14 while throttled (one dip to 5). **Fails the CLAUDE.md budget** (≥15 FPS sustained, no overheating in 20 min).
 - Temperature columns other than skin look frozen in this log: the script read Android's *cached* temperature list. Fix the parsing before the next thermal test; thermal *status* is reliable.
 - Implication for design: don't run both models flat-out. Mode-specific pipelines (shot mode = YOLO, pose only around a shot; dribble mode = pose + light ball check), idle/low-rate when no ball, try 256 input, lower brightness.
+
+### 2026-11-12 — custom ball/rim detector (Phase 2, `ballrim_v1`)
+Trained on 8.8k public images (see `docs/datasets.md`). Accuracy on the 637-image test set after INT8:
+320 → ball mAP50 0.821 (P 0.913, R 0.762), rim 0.994; 256 → ball 0.746 (R 0.673), rim 0.993.
+Phone cool (thermal 0), charging over USB, single ~14 s samples.
+
+| Date | Model | Input size | Quantization | Delegate | ms/frame | End-to-end FPS | Notes |
+|---|---|---|---|---|---|---|---|
+| 2026-11-12 | yolo26n ballrim_v1 | 320 | INT8 | GPU+CPU | 58.1 infer / 63.5 total | 14.5 | YOLO only. |
+| 2026-11-12 | yolo26n ballrim_v1 | 320 | INT8 | CPU | 50.6 infer / 55.2 total | 16.9 | YOLO only. |
+| 2026-11-12 | yolo26n ballrim_v1 | 256 | INT8 | GPU+CPU | 34.8 infer / 37.7 total | 22.8 | YOLO only. ~40% faster but ball recall 0.67 vs 0.76. |
+| 2026-11-12 | yolo26n ballrim_v1 + pose | 320 / full | INT8 / FP16 | GPU+CPU ∥ pose GPU every 3rd | 55.7 infer / 68.4 total | 14.2 | App default. |
+
+Live check (phone filming a basketball video on a monitor): ball 86%, rim 90% boxed correctly;
+ball inside the net was not detected (occluded) – relevant for Phase 3 make logic.
