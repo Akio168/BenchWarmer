@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.util.Log;
 
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.shots.ShotEvent;
+import com.benchwarmer.shots.ShotSession;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -19,9 +21,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * Phase 1 benchmark pipeline: runs the YOLO detector and the pose model on each frame,
- * measures how long each step takes, and lets the user switch model / accelerator live
- * so we can compare them on the real phone.
+ * Runs the YOLO detector (and optionally the pose model) on each frame, feeds the detections
+ * into the shot tracker (ShotSession: makes/misses), measures how long each step takes, and
+ * lets the user switch model / accelerator live for benchmarking on the real phone.
  *
  * Parallelism: YOLO runs on the CPU and pose (usually) on the GPU, so they don't compete -
  * pose runs on its own thread at the same time as YOLO. A frame then costs roughly
@@ -78,13 +80,16 @@ public final class VisionPipeline implements AutoCloseable {
         public final List<Detection> detections;
         public final PoseResult pose; // null if pose is off or nobody found
         public final String hud;
+        public final ShotSession.Snapshot shots;   // score, tracked ball, locked rim
 
-        FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud) {
+        FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud,
+                    ShotSession.Snapshot shots) {
             this.frameWidth = w;
             this.frameHeight = h;
             this.detections = detections;
             this.pose = pose;
             this.hud = hud;
+            this.shots = shots;
         }
     }
 
@@ -96,9 +101,13 @@ public final class VisionPipeline implements AutoCloseable {
             new PoseOption(true, true, 2),
             new PoseOption(true, false, 2),
             new PoseOption(false, false, 1),
-            new PoseOption(true, true, 3),   // index 5 = default (fastest, see benchmarks.md)
+            new PoseOption(true, true, 3),   // index 5 = fastest pose setting (see benchmarks.md)
             new PoseOption(true, false, 3));
-    private static final int DEFAULT_POSE_OPTION = 5;
+    /**
+     * Shot mode doesn't need pose (attempts are detected from the ball), so it starts OFF:
+     * faster and cooler. The Pose button can still turn it on.
+     */
+    private static final int DEFAULT_POSE_OPTION = 4;
 
     private volatile int requestedDetector = 0;
     private volatile int requestedPose = 0;
@@ -111,6 +120,10 @@ public final class VisionPipeline implements AutoCloseable {
     private String detectorStatus = "";
     private PoseResult lastPose;
     private long frameCount = 0;
+
+    // Shot tracking (Phase 3). Used only on the analysis thread; the UI asks for a reset via a flag.
+    private final ShotSession shotSession = new ShotSession();
+    private volatile boolean resetRequested = false;
 
     private final MovingAverage detPreMs = new MovingAverage(0.1);
     private final MovingAverage detInferMs = new MovingAverage(0.1);
@@ -182,6 +195,11 @@ public final class VisionPipeline implements AutoCloseable {
         requestedDetector = (requestedDetector + 1) % detectorOptions.size();
     }
 
+    /** Called from the UI thread (Reset button): start a new shooting session on the next frame. */
+    public void resetSession() {
+        resetRequested = true;
+    }
+
     /** Called from the UI thread (button tap). Takes effect on the next frame. */
     public void cyclePose() {
         requestedPose = (requestedPose + 1) % poseOptions.size();
@@ -235,6 +253,17 @@ public final class VisionPipeline implements AutoCloseable {
         }
         frameCount++;
 
+        // Shot tracking: same ShotSession class the real-video replay test checks.
+        if (resetRequested) {
+            resetRequested = false;
+            shotSession.reset();
+            Log.i(TAG, "Shot session reset");
+        }
+        ShotEvent shot = shotSession.update(timestampMs / 1000.0, detections);
+        if (shot != null) {
+            Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
+        }
+
         totalMs.add((System.nanoTime() - start) / 1e6 + convertMillis);
         int uprightW = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
         int uprightH = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
@@ -243,7 +272,7 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, hud.replace("\n", " | "));
         }
         return new FrameResult(uprightW, uprightH, detections,
-                pose != null ? lastPose : null, hud);
+                pose != null ? lastPose : null, hud, shotSession.snapshot());
     }
 
     /** (Re)loads models if the user tapped a button since the last frame. */

@@ -32,7 +32,7 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintTop_toTopOf="@id/previewView" />
 
-    <!-- Benchmark readout in the top-left corner. -->
+    <!-- Benchmark readout in the top-left corner. Tap it to show/hide the details. -->
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
@@ -43,16 +43,17 @@
         android:padding="8dp"
         android:text="Starting camera…"
         android:textColor="@android:color/white"
-        android:textSize="12sp"
+        android:textSize="11sp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Buttons to switch the detector model/accelerator and the pose setting live. -->
+    <!-- Bottom row: switch detector / switch pose (benchmarking) and reset the shot session.
+         The three buttons share the width equally (a ConstraintLayout "chain"). -->
     <Button
         android:id="@+id/detectorButton"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="12dp"
+        android:layout_margin="8dp"
         android:text="Switch YOLO"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/poseButton"
@@ -62,10 +63,20 @@
         android:id="@+id/poseButton"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="12dp"
+        android:layout_margin="8dp"
         android:text="Switch pose"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/resetButton"
         app:layout_constraintStart_toEndOf="@id/detectorButton" />
+
+    <Button
+        android:id="@+id/resetButton"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:text="Reset score"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/poseButton" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
