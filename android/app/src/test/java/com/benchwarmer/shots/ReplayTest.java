@@ -3,9 +3,6 @@ package com.benchwarmer.shots;
 import static org.junit.Assume.assumeTrue;
 
 import com.benchwarmer.ml.Detection;
-import com.benchwarmer.tracking.BallTracker;
-import com.benchwarmer.tracking.RimTracker;
-import com.benchwarmer.tracking.TrackPoint;
 
 import org.junit.Test;
 
@@ -24,7 +21,7 @@ import java.util.TreeMap;
 
 /**
  * Replays REAL detections (made by ml/notebooks/05_video_detections.ipynb from test videos)
- * through RimTracker → BallTracker → ShotDetector, exactly like the app, and compares the
+ * through ShotSession (RimTracker → BallTracker → ShotDetector) - the same class the app uses - and compares the
  * makes/misses with the known results in src/test/resources/replay_ground_truth.csv.
  *
  * The detection CSVs live in <repo>/test_videos/detections/ (git-ignored, third-party videos).
@@ -113,16 +110,14 @@ public class ReplayTest {
     static Result replay(File csv) throws IOException {
         String name = csv.getName().replace(".csv", "");
         Result res = new Result(name);
-        RimTracker rimTracker = new RimTracker();
-        BallTracker ballTracker = new BallTracker();
-        ShotDetector detector = new ShotDetector();
+        ShotSession session = new ShotSession();          // the exact class the app uses
         for (Frame f : allProcessedFrames(csv, readDetections(csv))) {
             res.frames++;
             if (!f.balls.isEmpty()) res.framesWithBall++;
             if (!f.rims.isEmpty()) res.framesWithRim++;
-            Detection rim = rimTracker.update(f.rims);
-            TrackPoint ball = ballTracker.update(f.t, f.balls);
-            ShotEvent e = detector.update(f.t, ball, rimTracker.isLocked() ? rim : null);
+            List<Detection> all = new ArrayList<>(f.balls);
+            all.addAll(f.rims);
+            ShotEvent e = session.update(f.t, all);
             if (e != null) res.events.add(e);
         }
         return res;

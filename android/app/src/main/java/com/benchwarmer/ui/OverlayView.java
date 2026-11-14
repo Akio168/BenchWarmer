@@ -11,10 +11,17 @@ import com.benchwarmer.ml.Detection;
 import com.benchwarmer.ml.PoseEstimator;
 import com.benchwarmer.ml.PoseResult;
 import com.benchwarmer.ml.VisionPipeline;
+import com.benchwarmer.shots.ShotSession;
+import com.benchwarmer.tracking.TrackPoint;
+
+import java.util.List;
+import java.util.Locale;
 
 /**
- * A transparent View laid on top of the camera preview that draws detector boxes and the
- * pose skeleton with Canvas.
+ * A transparent View laid on top of the camera preview that draws, with Canvas:
+ *  - the shot tracker: score (makes / attempts / %), a MAKE!/MISS flash, the locked rim and the
+ *    ball's recent path ("trail"),
+ *  - the raw detector boxes and the pose skeleton (for checking/benchmarking).
  *
  * Coordinate mapping: results are in camera-frame pixels (e.g. 480×640), but the view is the
  * size of the screen. The PreviewView uses "FILL_CENTER": it scales the frame up until it
@@ -31,13 +38,22 @@ public class OverlayView extends View {
     private final Paint labelBgPaint = new Paint();
     private final Paint bonePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint jointPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint trailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ballDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint scorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint flashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float dp;
+
+    /** How long the MAKE!/MISS banner stays on screen after a shot, in seconds. */
+    private static final double FLASH_SECONDS = 1.5;
 
     private VisionPipeline.FrameResult result; // only touched on the UI thread
 
     // The constructor with AttributeSet is what Android calls when the view comes from XML.
     public OverlayView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        float dp = getResources().getDisplayMetrics().density; // 1 dp ≈ 1/160 inch
+        dp = getResources().getDisplayMetrics().density; // 1 dp ≈ 1/160 inch
 
         boxPaint.setStyle(Paint.Style.STROKE);
         boxPaint.setStrokeWidth(2 * dp);
@@ -54,6 +70,29 @@ public class OverlayView extends View {
         bonePaint.setStrokeWidth(3 * dp);
         bonePaint.setColor(Color.argb(220, 120, 255, 120));
         jointPaint.setColor(Color.YELLOW);
+
+        rimPaint.setStyle(Paint.Style.STROKE);
+        rimPaint.setStrokeWidth(4 * dp);
+        rimPaint.setColor(Color.YELLOW);
+
+        trailPaint.setStyle(Paint.Style.STROKE);
+        trailPaint.setStrokeWidth(3 * dp);
+        trailPaint.setStrokeCap(Paint.Cap.ROUND);
+        trailPaint.setColor(Color.argb(200, 255, 140, 0));
+
+        ballDotPaint.setColor(Color.rgb(255, 140, 0));
+        ballDotPaint.setStrokeWidth(3 * dp);
+
+        scorePaint.setColor(Color.WHITE);
+        scorePaint.setTextSize(30 * dp);
+        scorePaint.setFakeBoldText(true);
+        scorePaint.setTextAlign(Paint.Align.RIGHT);
+        scorePaint.setShadowLayer(4 * dp, 0, 0, Color.BLACK);   // readable on any background
+
+        flashPaint.setTextSize(64 * dp);
+        flashPaint.setFakeBoldText(true);
+        flashPaint.setTextAlign(Paint.Align.CENTER);
+        flashPaint.setShadowLayer(6 * dp, 0, 0, Color.BLACK);
     }
 
     /** Must be called on the UI thread. Triggers a redraw. */
@@ -99,6 +138,44 @@ public class OverlayView extends View {
                 if (p.visibility[i] < MIN_VISIBILITY) continue;
                 canvas.drawCircle(offsetX + p.x[i] * w, offsetY + p.y[i] * h, radius, jointPaint);
             }
+        }
+
+        if (r.shots != null) {
+            drawShots(canvas, r.shots, scale, offsetX, offsetY);
+        }
+    }
+
+    private void drawShots(Canvas canvas, ShotSession.Snapshot s, float scale, float offsetX, float offsetY) {
+        // Locked rim: thick yellow box. (Not yet locked: nothing - the raw detection box shows it.)
+        if (s.rim != null && s.rimLocked) {
+            canvas.drawRect(offsetX + s.rim.left * scale, offsetY + s.rim.top * scale,
+                    offsetX + s.rim.right * scale, offsetY + s.rim.bottom * scale, rimPaint);
+        }
+
+        // Ball trail: a line through the last positions, plus a dot on the current one
+        // (filled = the detector saw it, hollow = the tracker is only predicting).
+        List<TrackPoint> trail = s.trail;
+        for (int i = 1; i < trail.size(); i++) {
+            TrackPoint a = trail.get(i - 1), b = trail.get(i);
+            canvas.drawLine(offsetX + (float) a.x * scale, offsetY + (float) a.y * scale,
+                    offsetX + (float) b.x * scale, offsetY + (float) b.y * scale, trailPaint);
+        }
+        if (s.ball != null) {
+            ballDotPaint.setStyle(s.ball.measured ? Paint.Style.FILL : Paint.Style.STROKE);
+            canvas.drawCircle(offsetX + (float) s.ball.x * scale, offsetY + (float) s.ball.y * scale,
+                    6 * dp, ballDotPaint);
+        }
+
+        // Score, top-right: "3 / 5   60%"
+        String score = String.format(Locale.US, "%d / %d   %.0f%%", s.makes, s.attempts, s.percent);
+        canvas.drawText(score, getWidth() - 16 * dp, 44 * dp, scorePaint);
+
+        // MAKE!/MISS banner in the middle, fading out.
+        if (s.lastShot != null && s.secondsSinceLastShot < FLASH_SECONDS) {
+            int alpha = (int) (255 * (1 - s.secondsSinceLastShot / FLASH_SECONDS));
+            flashPaint.setColor(s.lastShot.made ? Color.rgb(60, 220, 90) : Color.rgb(240, 70, 60));
+            flashPaint.setAlpha(Math.max(0, Math.min(255, alpha)));
+            canvas.drawText(s.lastShot.made ? "MAKE!" : "MISS", getWidth() / 2f, getHeight() * 0.42f, flashPaint);
         }
     }
 }

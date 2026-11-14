@@ -28,7 +28,8 @@ import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.ui.OverlayView;
 
 /**
- * Phase 1 screen: camera preview + YOLO boxes + pose skeleton + benchmark readout.
+ * Main screen (landscape): camera preview + live shot tracker (score, MAKE!/MISS, ball trail,
+ * locked rim) + detector boxes / optional pose skeleton + benchmark readout.
  *
  * An "Activity" is one screen of an Android app. onCreate() runs when the screen is created.
  */
@@ -46,6 +47,8 @@ public class MainActivity extends AppCompatActivity {
     private final FrameConverter frameConverter = new FrameConverter(); // analysis thread only
     private PowerManager powerManager;
     private long hudFrames = 0; // only touched on the analysis thread
+    // Written on the UI thread (tap), read on the analysis thread → "volatile" so the change is seen.
+    private volatile boolean showDetails = false;
 
     /*
      * Android 6+ requires asking the user for camera permission at runtime.
@@ -84,6 +87,9 @@ public class MainActivity extends AppCompatActivity {
         pipeline = new VisionPipeline(this);
         findViewById(R.id.detectorButton).setOnClickListener(v -> pipeline.cycleDetector());
         findViewById(R.id.poseButton).setOnClickListener(v -> pipeline.cyclePose());
+        findViewById(R.id.resetButton).setOnClickListener(v -> pipeline.resetSession());
+        // Tap the info box to switch between the short line and the full benchmark details.
+        statusText.setOnClickListener(v -> showDetails = !showDetails);
         Log.i("Bench", pipeline.describeOptions());
         applyBenchmarkExtras(getIntent());
 
@@ -138,7 +144,11 @@ public class MainActivity extends AppCompatActivity {
             VisionPipeline.FrameResult result =
                     pipeline.process(frame, rotation, timestampMs, convertMs, fpsCounter.getFps());
 
-            String hud = result.hud + "\nThermal: " + thermalStatus();
+            String thermal = thermalStatus();
+            String hud = showDetails
+                    ? result.hud + "\nThermal: " + thermal
+                    : String.format(java.util.Locale.US, "%.1f FPS · %s · tap for details",
+                            fpsCounter.getFps(), thermal);
             if (++hudFrames % 30 == 0) {
                 Log.i("Bench", "Thermal: " + thermalStatus());
             }
