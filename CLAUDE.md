@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 2 — model v1 running on the phone; own-footage work still open** (Phase 1 done 2026-11-10; see "Progress log" at the end).
+Project status: **Phase 3 in progress** (Phase 2 v1 done 2026-11-12 – own footage still open; see "Progress log" at the end).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -205,12 +205,37 @@ Don't start a phase until the previous one runs on the real phone.
 - **Runs on the phone** as the app default: 320 YOLO ~51–58 ms (14.5–16.9 FPS alone), 256 ~35 ms (22.8 FPS); with pose every 3rd ≈ 14 FPS. Live test on a video: ball 86%, rim 90%; ball hidden in the net not detected.
 - Committed and pushed to GitHub (`deccd51` + this log update).
 
-**▶ STOPPED HERE (2026-11-12). Resume from this list.**
+**2026-11-12 stop list (Phase 2 leftovers – items 1–4 still open)**
 - Done in Phase 2: dataset v1, training, export, model running live in the app (default detector).
 - **Open items (not started):**
   1. Developer films own footage on a real court (tripod, landscape, side/behind, rim + shooter in frame, makes/misses, 10–20 min). One session can serve both Phase 2 v2 training images and Phase 3 test videos.
   2. Real-hoop test of `ballrim_v1` on the phone (so far only tested on a video on a monitor).
   3. Semi-automatic labeling pipeline for own footage (frame extraction, rim once per clip, ball pre-labels, label checks) → `ballrim_v2` training + compare with v1.
   4. `04_eval` notebook (which balls are missed: size/blur breakdown).
-- **Decision pending (ask the developer):** Claude suggested marking Phase 2 "v1 done" and starting Phase 3 parts that need no footage (ball tracker, make/miss logic with unit tests) while footage is pending. Developer has not decided yet.
+- Decided 2026-11-14: Phase 2 = "v1 done"; own footage / v2 stays open and runs alongside Phase 3.
 - Housekeeping: developer should empty Google Drive trash (temporary `tmp-share …tflite` copies). Optional: delete `MyDrive/BenchWarmer/datasets/raw/basketball-shooting-robot-v1` (rejected dataset).
+
+**2026-11-14 — Phase 3 started (shot tracker)**
+- Defaults chosen by Claude (developer said "start", didn't pick; all easy to change): recommended camera angle behind-and-to-the-side (~30–45°); **attempt detected from the ball alone** (ball centre rises above rim top by 0.25× rim width) – no pose in shot mode, for heat; pose may be added later as an extra cue (differs from the original brief's wrist rule); landscape mode to be added with the HUD; target ≥ 90% attempts detected, ≥ 90% make/miss correct on real test videos.
+- New pure-Java code: `tracking/KalmanAxis` (constant-acceleration Kalman per axis), `tracking/BallTracker` (gating, coasting ≤ 0.5 s, start score 0.45), `tracking/RimTracker` (median of 15, locks after 10), `shots/ShotConfig` (all thresholds), `shots/ShotDetector` (state machine IDLE → IN_FLIGHT → IN_RIM → COOLDOWN), `shots/ShotEvent`, `shots/ShotStats`.
+- Tests: `BallTrackerTest` (6), `ShotDetectorTest` (12) using `BallPathSim` (exact projectile paths at 15 FPS, random missed frames, net occlusion, false balls). Cases: clean make, short/long miss, airball, rim-out, make hidden by net, make/miss with 30% dropped frames (20 seeds each), false ball elsewhere, dribbling ≠ attempt, two shots in a row. All 40 unit tests pass.
+- Lessons from the sim: at 15 FPS a falling ball moves ~40 px/frame vs a ~15 px rim box → crossings are judged by interpolation between frames; "dropped past rim height outside the rim" → miss; "reappears below the rim within 0.35 s of entering" → make even if it drifted sideways.
+- **Landscape mode done:** `MainActivity` is `screenOrientation="sensorLandscape"` (works even with the phone's auto-rotate off). Before, a sideways phone gave the model a rotated court → rim never detected (balls are round so still found). Frames are now 640×480 upright.
+- **Live tests through a monitor (videos of courts):** ball found; rim only ~36% (moiré stripes + far, small hoop) – below `RimTracker.minScore` 0.5. Use the offline replay for fair numbers. Info HUD covers the top-left of the picture (where the hoop often is) → make it smaller/hideable.
+- **Pose finding:** MediaPipe pose lite finds people close to the camera (67 ms tracking) but NOT a small, distant player in court videos (~107 ms = detector re-running, nothing found). Not needed for Phase 3 (ball-only). **Phase 4 shot map needs plan B** for the shooter's feet (e.g. pose on a zoomed crop around the player's YOLO/person box, or user-tapped position).
+- **Test videos (third-party, no licence – private testing only, git-ignored in `test_videos/`):** chonyy/basketball-shot-detection `one_score_one_miss`, `two_score_two_miss`, `three_score_two_miss` (ground truth in names), `raw3`, `raw5`; avishah3 `video_test_5` (indoor, behind-side angle). All 960×540@30, tripod, landscape. Rim ≈ 25 px wide (≈ 8 px at 320) → small-object stress test; idea for later: run YOLO on a crop around the locked rim.
+- **Offline replay harness:** `ml/notebooks/05_video_detections.ipynb` (generator `ml/scripts/nbgen/make_05.py`) runs the phone's INT8 model at 15 FPS over the videos (downloads them itself) → CSVs in `MyDrive/BenchWarmer/datasets/video_detections/ballrim_v1_320/`. Copy CSVs to `<repo>/test_videos/detections/`; `ReplayTest` (JUnit, skips if folder missing) replays them through RimTracker → BallTracker → ShotDetector and compares with `src/test/resources/replay_ground_truth.csv`. Report only, no assert yet.
+- **First replay results → fixes (all verified frame-by-frame on the videos):**
+  - Rim boxes from our model cover ring + net (~44×39 px), so the ring is at the TOP: `ShotConfig.rimLineFraction = 0.25`.
+  - Entering the ring = ball SEEN at the top of the ring, inside the central part, moving down at ≥ `minEntrySpeed` (3 rim widths/s) – a ball rolling across the rim after the backboard doesn't count; a ball hidden by the net right after entering does.
+  - Ball seen below the rim without ever entering the ring → miss (from the side, a ball in front of the rim can look "under" it). Removed the "crossed outside" flag.
+  - Make/rolled-off decided by where the ball crosses the rim-box bottom, interpolated between the last SEEN point above it and the first seen below (robust to missed frames). Removed `quickDropSec`.
+  - Predictions (unmeasured points) can drift (ball slowed by the net) → only measured points decide entering/leaving.
+  - `BallTracker.maxGateBallSizes = 6` caps the search gate (it had jumped to a static false "ball" 230 px away while coasting).
+  - Cooldown ends early for a new shot: ball seen rising > `newShotDistance` (2 rim widths) from the rim (quick follow-up shot was missed).
+- **Replay now: 3/3 labelled videos correct shot-by-shot** (1/1, 2/2, 3/2). raw3/raw5: rim almost never detected (22% / 1% of frames) → no verdicts (model issue, other hoop/angle). avishah3: 30 attempts, 17 makes / 13 misses – ground truth not counted yet. 42 unit tests pass.
+- Debug tools: `ReplayTraceTest` (`-Dreplay.video=NAME -Dreplay.from=S -Dreplay.to=S`, prints per-frame track/rim/phase); scratchpad scripts extracted zoomed hoop frames with OpenCV (`python -I`).
+- avishah3 (developer counted: all 30 shots are makes) first came out 17/13: the video is cut from several takes, the rim moves (x≈356 → 334 → 384 px) and `RimTracker` stayed locked on the first spot. Fix: re-lock after `framesToRelock` (8) consistent detections elsewhere, or only `framesToRelockWhenStale` (3) when the locked rim hasn't been confirmed for `staleFrames` (15 ≈ 1 s). Risk to watch: a background hoop could steal the lock if the real rim is undetected for > 1 s.
+- **Replay now 4/4 labelled videos correct** (1/1, 2/2, 3/2, 30/0) and `ReplayTest` ASSERTS this (regression guard; still skips when `test_videos/detections/` is absent). 44 unit tests pass. raw3/raw5 unlabelled and rim mostly undetected.
+- Detection CSVs kept in `test_videos/detections/` (small); the downloaded videos themselves can be deleted (re-download from the GitHub URLs in `05_video_detections` if needed).
+- Not yet: wiring into the live app (tracker → detector → HUD), lazy shot-mode pipeline. Not committed yet.

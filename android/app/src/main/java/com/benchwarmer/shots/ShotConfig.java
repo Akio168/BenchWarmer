@@ -1,0 +1,60 @@
+package com.benchwarmer.shots;
+
+/**
+ * Every threshold the shot detector uses, in one place so they're easy to tune.
+ * Sizes are relative to the rim (its width/height in pixels) so they work at any distance
+ * from the hoop and any camera resolution.
+ */
+public final class ShotConfig {
+
+    /** Attempt starts when the ball centre rises this far (× rim width) above the rim's top edge. */
+    public double attemptAboveRim = 0.25;
+
+    /**
+     * Where the actual ring is inside the "rim" box, as a fraction of the box height from its top.
+     * Our training labels box the ring AND the net, so the ring is near the top (real videos:
+     * a 44×39 px box with the ring in its top quarter). For a thin ring-only box this is still fine.
+     */
+    public double rimLineFraction = 0.25;
+
+    /**
+     * A make must enter the ring (its line, see rimLineFraction) inside the central part of the rim:
+     * |x - rim centre| ≤ innerFraction × rimWidth / 2. (1.0 = anywhere between the rim edges.)
+     */
+    public double innerFraction = 0.8;
+
+    /**
+     * Entering the ring needs a clear downward speed, in rim widths per second. A ball rolling
+     * slowly across the top of the rim (e.g. after the backboard) is not "going in" yet.
+     */
+    public double minEntrySpeed = 3.0;
+
+    /**
+     * After a result, a ball seen RISING this many rim widths away from the rim is a new shot,
+     * even if the cooldown isn't over (quick follow-up shots).
+     */
+    public double newShotDistance = 2.0;
+
+    /**
+     * "Under the rim" = the ball crosses the bottom of the rim box within this × rim width of the
+     * rim centre, horizontally (judged between the last position seen above the box bottom and
+     * the first one seen below it, so missed frames don't matter).
+     */
+    public double belowXFactor = 0.75;
+
+    /** No result this long after the attempt started → miss. */
+    public double shotTimeoutSec = 2.5;
+
+    /**
+     * After the ball goes down into the rim, if it disappears (hidden by the net) for this long
+     * without coming back out above or beside the rim, count it as a make.
+     */
+    public double occlusionMakeSec = 0.5;
+    public boolean occlusionCountsAsMake = true;
+
+    /** Longest wait after the ball enters the rim before deciding. */
+    public double candidateTimeoutSec = 1.0;
+
+    /** After a result, wait at least this long (and for the ball to drop below the rim) before the next attempt. */
+    public double cooldownSec = 0.8;
+}
