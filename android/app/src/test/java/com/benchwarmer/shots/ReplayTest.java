@@ -1,0 +1,177 @@
+package com.benchwarmer.shots;
+
+import static org.junit.Assume.assumeTrue;
+
+import com.benchwarmer.ml.Detection;
+import com.benchwarmer.tracking.BallTracker;
+import com.benchwarmer.tracking.RimTracker;
+import com.benchwarmer.tracking.TrackPoint;
+
+import org.junit.Test;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Replays REAL detections (made by ml/notebooks/05_video_detections.ipynb from test videos)
+ * through RimTracker → BallTracker → ShotDetector, exactly like the app, and compares the
+ * makes/misses with the known results in src/test/resources/replay_ground_truth.csv.
+ *
+ * The detection CSVs live in <repo>/test_videos/detections/ (git-ignored, third-party videos).
+ * If that folder is missing the test is SKIPPED, so normal builds never depend on it.
+ *
+ * Run just this test:  gradlew testDebugUnitTest --tests com.benchwarmer.shots.ReplayTest
+ * The per-video report is printed to standard output (in the test result XML).
+ */
+public class ReplayTest {
+
+    /** Same confidence threshold the app uses for drawing/using detections. */
+    static final float BALL_THRESHOLD = 0.35f;
+    static final float RIM_THRESHOLD = 0.35f;
+
+    /** Unit tests run with android/app as the working directory. */
+    static final File DETECTIONS_DIR = new File("../../test_videos/detections");
+
+    static final class Result {
+        final String name;
+        final List<ShotEvent> events = new ArrayList<>();
+        int frames, framesWithBall, framesWithRim;
+
+        Result(String name) { this.name = name; }
+
+        int makes() { int n = 0; for (ShotEvent e : events) if (e.made) n++; return n; }
+        int misses() { return events.size() - makes(); }
+    }
+
+    /** One processed video frame: time and the boxes found in it. */
+    static final class Frame {
+        double t;
+        final List<Detection> balls = new ArrayList<>();
+        final List<Detection> rims = new ArrayList<>();
+    }
+
+    static Map<Integer, Frame> readDetections(File csv) throws IOException {
+        Map<Integer, Frame> frames = new TreeMap<>();     // TreeMap keeps frames in order
+        try (BufferedReader r = new BufferedReader(new FileReader(csv))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("#") || line.startsWith("frame") || line.trim().isEmpty()) continue;
+                String[] p = line.split(",");
+                int frame = Integer.parseInt(p[0]);
+                Frame f = frames.computeIfAbsent(frame, k -> new Frame());
+                f.t = Double.parseDouble(p[1]);
+                int cls = Integer.parseInt(p[2]);
+                float score = Float.parseFloat(p[3]);
+                Detection d = new Detection(cls, cls == 0 ? "ball" : "rim", score,
+                        Float.parseFloat(p[4]), Float.parseFloat(p[5]), Float.parseFloat(p[6]), Float.parseFloat(p[7]));
+                if (cls == 0 && score >= BALL_THRESHOLD) f.balls.add(d);
+                if (cls == 1 && score >= RIM_THRESHOLD) f.rims.add(d);
+            }
+        }
+        return frames;
+    }
+
+    /**
+     * The CSV only lists frames that had at least one box; frames with nothing detected are
+     * missing. Rebuild the full list of processed frames from the header (step, frames) so the
+     * tracker sees the empty frames too (that's when it must predict).
+     */
+    static List<Frame> allProcessedFrames(File csv, Map<Integer, Frame> withBoxes) throws IOException {
+        int step = 2, total = 0;
+        double fps = 30;
+        try (BufferedReader r = new BufferedReader(new FileReader(csv))) {
+            for (String part : r.readLine().split(",")) {
+                String[] kv = part.replace("#", "").split("=");
+                if (kv.length != 2) continue;
+                if (kv[0].equals("step")) step = Integer.parseInt(kv[1]);
+                if (kv[0].equals("frames")) total = Integer.parseInt(kv[1]);
+                if (kv[0].equals("fps")) fps = Double.parseDouble(kv[1]);
+            }
+        }
+        List<Frame> out = new ArrayList<>();
+        for (int i = 0; i < total; i += step) {
+            Frame f = withBoxes.get(i);
+            if (f == null) {
+                f = new Frame();
+                f.t = i / fps;
+            }
+            out.add(f);
+        }
+        return out;
+    }
+
+    static Result replay(File csv) throws IOException {
+        String name = csv.getName().replace(".csv", "");
+        Result res = new Result(name);
+        RimTracker rimTracker = new RimTracker();
+        BallTracker ballTracker = new BallTracker();
+        ShotDetector detector = new ShotDetector();
+        for (Frame f : allProcessedFrames(csv, readDetections(csv))) {
+            res.frames++;
+            if (!f.balls.isEmpty()) res.framesWithBall++;
+            if (!f.rims.isEmpty()) res.framesWithRim++;
+            Detection rim = rimTracker.update(f.rims);
+            TrackPoint ball = ballTracker.update(f.t, f.balls);
+            ShotEvent e = detector.update(f.t, ball, rimTracker.isLocked() ? rim : null);
+            if (e != null) res.events.add(e);
+        }
+        return res;
+    }
+
+    static Map<String, int[]> groundTruth() throws IOException {
+        Map<String, int[]> gt = new HashMap<>();
+        InputStream in = ReplayTest.class.getClassLoader().getResourceAsStream("replay_ground_truth.csv");
+        if (in == null) return gt;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("#") || line.startsWith("name")) continue;
+                String[] p = line.split(",", -1);
+                if (p.length >= 3 && !p[1].isEmpty() && !p[2].isEmpty()) {
+                    gt.put(p[0], new int[]{Integer.parseInt(p[1]), Integer.parseInt(p[2])});
+                }
+            }
+        }
+        return gt;
+    }
+
+    @Test
+    public void replayRealVideos() throws IOException {
+        File[] files = DETECTIONS_DIR.listFiles((dir, n) -> n.endsWith(".csv"));
+        assumeTrue("no detection CSVs in " + DETECTIONS_DIR.getAbsolutePath() + " - skipping",
+                files != null && files.length > 0);
+        Map<String, int[]> gt = groundTruth();
+        int correctVideos = 0, labelled = 0;
+        StringBuilder report = new StringBuilder("\n=== Replay of real detections ===\n");
+        for (File csv : files) {
+            Result r = replay(csv);
+            int[] truth = gt.get(r.name);
+            String verdict = "";
+            if (truth != null) {
+                labelled++;
+                boolean ok = r.makes() == truth[0] && r.misses() == truth[1];
+                if (ok) correctVideos++;
+                verdict = String.format(Locale.US, "  expected %d/%d  %s", truth[0], truth[1], ok ? "OK" : "WRONG");
+            }
+            report.append(String.format(Locale.US,
+                    "%-30s frames %4d  ball in %3.0f%%  rim in %3.0f%%  → makes %d, misses %d%s%n",
+                    r.name, r.frames, 100.0 * r.framesWithBall / r.frames, 100.0 * r.framesWithRim / r.frames,
+                    r.makes(), r.misses(), verdict));
+            for (ShotEvent e : r.events) report.append("      ").append(e).append('\n');
+        }
+        report.append(String.format(Locale.US, "Labelled videos fully correct: %d / %d%n", correctVideos, labelled));
+        System.out.println(report);
+        // Regression guard: every labelled video must come out exactly right.
+        org.junit.Assert.assertEquals(report.toString(), labelled, correctVideos);
+    }
+}

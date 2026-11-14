@@ -1,0 +1,10 @@
+# Known results for the replay test videos (makes, misses). Empty = not counted yet.
+# chonyy_* labelled videos: counts come from the file names.
+# avishah3_video_test_5: counted by the developer (2026-11-14): every shot is a make (30 shots).
+name,makes,misses
+chonyy_one_score_one_miss,1,1
+chonyy_two_score_two_miss,2,2
+chonyy_three_score_two_miss,3,2
+chonyy_raw3,,
+chonyy_raw5,,
+avishah3_video_test_5,30,0

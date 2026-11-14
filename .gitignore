@@ -31,3 +31,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Third-party test videos (no licence – private testing only, never commit)
+test_videos/

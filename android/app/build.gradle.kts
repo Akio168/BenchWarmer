@@ -51,3 +51,10 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
 }
+
+// Pass -Dreplay.* properties from the gradlew command line into unit tests (used by ReplayTraceTest).
+tasks.withType<Test>().configureEach {
+    listOf("replay.video", "replay.from", "replay.to").forEach { key ->
+        System.getProperty(key)?.let { systemProperty(key, it) }
+    }
+}
