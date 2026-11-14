@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 3 in progress** (Phase 2 v1 done 2026-11-12 – own footage still open; see "Progress log" at the end).
+Project status: **Phase 3 in progress – stopped 2026-11-14** (Phase 2 v1 done 2026-11-12 – own footage still open; see "▶ STOPPED HERE" at the end of the Progress log).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -245,3 +245,14 @@ Don't start a phase until the previous one runs on the real phone.
 - 51 unit tests pass; replay still 4/4.
 - **Live re-test with A+B** (same handheld monitor setup): 30/30 attempts, **26/30 makes** (was 20/30); timeouts 6 → 0; remaining 4 errors = 3× "came down without going through the ring", 1× "rolled off the side" (fast hand movement / blur). Steady replay of the same video: 30/30. Tripod still recommended.
 - Not yet: lazy shot-mode pipeline (slow down when no ball), real accuracy on own court footage.
+
+**▶ STOPPED HERE (2026-11-14). Resume from this list.**
+- Last commits: `6c2ce1f` (motion compensation + shake pause), `1cfa47e` (README up to date). All pushed; working tree clean.
+- Test videos deleted from the PC (re-download URLs are in `ml/notebooks/05_video_detections` / `make_05.py`); `test_videos/detections/*.csv` (200 KB, git-ignored) kept so `ReplayTest` keeps running (4/4).
+- Phase 3 done so far: tracker + make/miss logic, landscape mode, live HUD (score, MAKE!/MISS, trail, Reset), motion compensation, gyroscope "hold still" pause.
+- **Open (Phase 3):**
+  1. Confirm on the phone that the yellow "Hold the phone still" banner appears when waving the phone (only unit-tested so far; lower `ShakeDetector.movingAbove` if it never shows).
+  2. "Lazy" shot mode for heat: run YOLO at a low rate when no ball is in view, full rate when it appears; then repeat the 20-min heat test (fix the temperature parsing in the script first).
+  3. Accuracy on the developer's own court footage (tripod, landscape, behind-side angle) – needed to call Phase 3 done; same session gives Phase 2 v2 training frames.
+- **Open (Phase 2 leftovers):** own footage → semi-automatic labelling → `ballrim_v2`; `04_eval` notebook; raw3/raw5-style hoops (angled backboard) are barely detected by v1.
+- Housekeeping for the developer: empty Google Drive trash (temporary `tmp-share …` copies of models/CSVs).
