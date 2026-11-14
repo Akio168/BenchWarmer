@@ -170,6 +170,16 @@ public class OverlayView extends View {
         String score = String.format(Locale.US, "%d / %d   %.0f%%", s.makes, s.attempts, s.percent);
         canvas.drawText(score, getWidth() - 16 * dp, 44 * dp, scorePaint);
 
+        // Camera moving too much: say so, counting is paused (ShotSession drops the shot in progress).
+        if (s.paused) {
+            flashPaint.setColor(Color.rgb(255, 200, 0));
+            flashPaint.setAlpha(255);
+            float size = flashPaint.getTextSize();
+            flashPaint.setTextSize(32 * dp);
+            canvas.drawText("Hold the phone still - counting paused", getWidth() / 2f, getHeight() * 0.25f, flashPaint);
+            flashPaint.setTextSize(size);
+        }
+
         // MAKE!/MISS banner in the middle, fading out.
         if (s.lastShot != null && s.secondsSinceLastShot < FLASH_SECONDS) {
             int alpha = (int) (255 * (1 - s.secondsSinceLastShot / FLASH_SECONDS));

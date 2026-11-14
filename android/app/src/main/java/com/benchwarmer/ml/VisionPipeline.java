@@ -210,9 +210,10 @@ public final class VisionPipeline implements AutoCloseable {
      *
      * @param convertMillis how long converting the camera image to a Bitmap took (for the HUD)
      * @param analysisFps   frames per second the analysis thread is managing (end-to-end)
+     * @param cameraMoving  phone moving too much (gyroscope) → shot counting paused
      */
     public FrameResult process(Bitmap frame, int rotation, long timestampMs, double convertMillis,
-                               double analysisFps) {
+                               double analysisFps, boolean cameraMoving) {
         long start = System.nanoTime();
         applyRequestedOptions();
         convertMs.add(convertMillis);
@@ -259,7 +260,7 @@ public final class VisionPipeline implements AutoCloseable {
             shotSession.reset();
             Log.i(TAG, "Shot session reset");
         }
-        ShotEvent shot = shotSession.update(timestampMs / 1000.0, detections);
+        ShotEvent shot = shotSession.update(timestampMs / 1000.0, detections, cameraMoving);
         if (shot != null) {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }

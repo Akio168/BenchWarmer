@@ -15,7 +15,15 @@ import java.util.List;
  * One shooting session: everything between "Start/Reset" and the next reset.
  *
  * Feed it each frame's detections; it runs RimTracker → BallTracker → ShotDetector and keeps
- * the score. The app (VisionPipeline) and the real-video replay test (ReplayTest) both use this
+ * the score.
+ *
+ * Motion compensation: the RimTracker measures how far the camera has moved (the "offset"). Ball
+ * detections are shifted back by that offset BEFORE tracking, so the ball's path is measured
+ * relative to the rim and a shaky camera doesn't bend it. For drawing, positions are shifted
+ * forward again so they line up with the live picture.
+ *
+ * Big camera movement (reported by the phone's gyroscope, see ShakeDetector) pauses counting:
+ * the shot in progress is dropped rather than guessed. The app (VisionPipeline) and the real-video replay test (ReplayTest) both use this
  * class, so the logic that passes the replay is exactly the logic running on the phone.
  *
  * Not thread-safe: call it from one thread (the camera analysis thread). Plain Java → testable.
@@ -36,10 +44,11 @@ public final class ShotSession {
         public final ShotEvent lastShot;         // null before the first shot
         public final double secondsSinceLastShot;
         public final ShotDetector.Phase phase;
+        public final boolean paused;             // true while the camera is moving too much
 
         Snapshot(Detection rim, boolean rimLocked, TrackPoint ball, List<TrackPoint> trail, int makes,
                  int attempts, double percent, ShotEvent lastShot, double secondsSinceLastShot,
-                 ShotDetector.Phase phase) {
+                 ShotDetector.Phase phase, boolean paused) {
             this.rim = rim;
             this.rimLocked = rimLocked;
             this.ball = ball;
@@ -50,6 +59,7 @@ public final class ShotSession {
             this.lastShot = lastShot;
             this.secondsSinceLastShot = secondsSinceLastShot;
             this.phase = phase;
+            this.paused = paused;
         }
     }
 
@@ -57,9 +67,9 @@ public final class ShotSession {
     private final BallTracker ballTracker = new BallTracker();
     private final ShotDetector detector;
     private final ShotStats stats = new ShotStats();
-    private final Deque<TrackPoint> trail = new ArrayDeque<>();
-    private Detection rim;
-    private TrackPoint ball;
+    private final Deque<TrackPoint> trail = new ArrayDeque<>();   // in steady (reference) coordinates
+    private TrackPoint ball;                                       // in steady (reference) coordinates
+    private boolean paused;
     private ShotEvent lastShot;
     private double lastT;
 
@@ -80,6 +90,15 @@ public final class ShotSession {
      * @return the shot decided in this frame, or null
      */
     public ShotEvent update(double t, List<Detection> detections) {
+        return update(t, detections, false);
+    }
+
+    /**
+     * @param cameraMoving true while the phone is moving too much to count reliably (gyroscope);
+     *                     the rim and ball are still tracked, but no shot is counted and the shot
+     *                     in progress is dropped.
+     */
+    public ShotEvent update(double t, List<Detection> detections, boolean cameraMoving) {
         List<Detection> balls = new ArrayList<>();
         List<Detection> rims = new ArrayList<>();
         for (Detection d : detections) {
@@ -87,15 +106,33 @@ public final class ShotSession {
             else if ("rim".equals(d.label)) rims.add(d);
         }
         lastT = t;
-        rim = rimTracker.update(rims);
-        ball = ballTracker.update(t, balls);
+        paused = cameraMoving;
+
+        // Camera offset: updated from every rim detection of the right size. (A rim box half-covered
+        // by the ball changes size, and RimTracker ignores those for the offset. Freezing the offset
+        // while the ball is near the rim was tried and made shaky-camera shots WORSE: the camera
+        // keeps moving during exactly those frames - see ShotSessionTest.)
+        rimTracker.update(rims);
+
+        // Shift ball detections into steady reference coordinates (undo the camera movement).
+        double ox = rimTracker.offsetX(), oy = rimTracker.offsetY();
+        List<Detection> steadyBalls = new ArrayList<>(balls.size());
+        for (Detection d : balls) {
+            steadyBalls.add(new Detection(d.classId, d.label, d.score, (float) (d.left - ox),
+                    (float) (d.top - oy), (float) (d.right - ox), (float) (d.bottom - oy)));
+        }
+        ball = ballTracker.update(t, steadyBalls);
         if (ball == null) {
             trail.clear();
         } else {
             trail.addLast(ball);
             if (trail.size() > TRAIL_LENGTH) trail.removeFirst();
         }
-        ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rim : null);
+        if (cameraMoving) {
+            detector.reset();          // drop the shot in progress: can't judge it reliably
+            return null;
+        }
+        ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
         if (e != null) {
             stats.add(e);
             lastShot = e;
@@ -103,12 +140,20 @@ public final class ShotSession {
         return e;
     }
 
+    /** State for the screen, in LIVE picture coordinates (camera offset added back). */
     public Snapshot snapshot() {
-        return new Snapshot(rim, rimTracker.isLocked(), ball,
-                Collections.unmodifiableList(new ArrayList<>(trail)),
+        double ox = rimTracker.offsetX(), oy = rimTracker.offsetY();
+        List<TrackPoint> screenTrail = new ArrayList<>(trail.size());
+        for (TrackPoint p : trail) screenTrail.add(shift(p, ox, oy));
+        return new Snapshot(rimTracker.currentRim(), rimTracker.isLocked(), ball == null ? null : shift(ball, ox, oy),
+                Collections.unmodifiableList(screenTrail),
                 stats.makes(), stats.attempts(), stats.percent(), lastShot,
                 lastShot == null ? Double.POSITIVE_INFINITY : lastT - lastShot.resultTime,
-                detector.phase());
+                detector.phase(), paused);
+    }
+
+    private static TrackPoint shift(TrackPoint p, double dx, double dy) {
+        return new TrackPoint(p.t, p.x + dx, p.y + dy, p.vx, p.vy, p.size, p.measured);
     }
 
     /** Starts a new session: score back to 0/0, rim and ball forgotten. */
@@ -118,9 +163,9 @@ public final class ShotSession {
         detector.reset();
         stats.reset();
         trail.clear();
-        rim = null;
         ball = null;
         lastShot = null;
+        paused = false;
     }
 
     public int makes() { return stats.makes(); }

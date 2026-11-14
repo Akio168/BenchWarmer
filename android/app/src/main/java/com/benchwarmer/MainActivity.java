@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.benchwarmer.camera.CameraSession;
 import com.benchwarmer.camera.FpsCounter;
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.ui.OverlayView;
 
@@ -46,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private final FpsCounter fpsCounter = new FpsCounter(); // only touched on the analysis thread
     private final FrameConverter frameConverter = new FrameConverter(); // analysis thread only
     private PowerManager powerManager;
+    private MotionMonitor motionMonitor;   // gyroscope: is the phone moving too much?
     private long hudFrames = 0; // only touched on the analysis thread
     // Written on the UI thread (tap), read on the analysis thread → "volatile" so the change is seen.
     private volatile boolean showDetails = false;
@@ -82,6 +84,7 @@ public class MainActivity extends AppCompatActivity {
         statusText = findViewById(R.id.statusText);
         cameraSession = new CameraSession(this);
         powerManager = getSystemService(PowerManager.class);
+        motionMonitor = new MotionMonitor(this);
 
         // The pipeline object is cheap to create; the models load lazily on the first frame.
         pipeline = new VisionPipeline(this);
@@ -142,7 +145,8 @@ public class MainActivity extends AppCompatActivity {
             long timestampMs = image.getImageInfo().getTimestamp() / 1_000_000L;
 
             VisionPipeline.FrameResult result =
-                    pipeline.process(frame, rotation, timestampMs, convertMs, fpsCounter.getFps());
+                    pipeline.process(frame, rotation, timestampMs, convertMs, fpsCounter.getFps(),
+                            motionMonitor.isMoving());
 
             String thermal = thermalStatus();
             String hud = showDetails
@@ -182,6 +186,19 @@ public class MainActivity extends AppCompatActivity {
             case PowerManager.THERMAL_STATUS_SEVERE: return "SEVERE (throttling)";
             default: return "CRITICAL (throttling)";
         }
+    }
+
+    /** onResume/onPause: Android calls these when the screen becomes visible / goes away. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        motionMonitor.start();      // listen to the gyroscope only while the app is on screen
+    }
+
+    @Override
+    protected void onPause() {
+        motionMonitor.stop();
+        super.onPause();
     }
 
     @Override
