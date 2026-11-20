@@ -24,8 +24,9 @@ from google.colab import drive
 drive.mount('/content/drive')
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
-MODEL      = f'{DRIVE_ROOT}/models/ballrim_v1/yolo26n_320_ballrim_v1_int8.tflite'
-OUT_DIR    = f'{DRIVE_ROOT}/datasets/video_detections/ballrim_v1_320'
+TAG        = 'ballrimperson_v2'                      # v1 was 'ballrim_v1'
+MODEL      = f'{DRIVE_ROOT}/models/{TAG}/yolo26n_320_{TAG}_int8.tflite'
+OUT_DIR    = f'{DRIVE_ROOT}/datasets/video_detections/{TAG}_320'
 VID_DIR    = '/content/test_videos'
 os.makedirs(OUT_DIR, exist_ok=True); os.makedirs(VID_DIR, exist_ok=True)
 assert os.path.exists(MODEL), 'model not found – run 03_export first'

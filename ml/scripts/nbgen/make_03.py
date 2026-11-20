@@ -21,15 +21,16 @@ drive.mount('/content/drive')
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
 RUNS_DIR   = f'{DRIVE_ROOT}/runs'
-DATA_ZIP   = f'{DRIVE_ROOT}/datasets/bw_ballrim_v1.zip'
-OUT_DIR    = f'{DRIVE_ROOT}/models/ballrim_v1'
-DATA_DIR   = '/content/bw_ballrim_v1'
+TAG        = 'ballrimperson_v2'                      # v1 was 'ballrim_v1'
+DATA_ZIP   = f'{DRIVE_ROOT}/datasets/bw_{TAG}.zip'
+OUT_DIR    = f'{DRIVE_ROOT}/models/{TAG}'
+DATA_DIR   = f'/content/bw_{TAG}'
 os.makedirs(OUT_DIR, exist_ok=True)
 
 MODELS = ['yolo26n']          # add 'yolo11n' to export it too
 SIZES  = [320, 256]           # 320 = main; 256 = faster, but small balls get harder to see
 for m in MODELS:
-    print(m, os.path.exists(f'{RUNS_DIR}/{m}_320_ballrim_v1/weights/best.pt'))
+    print(m, os.path.exists(f'{RUNS_DIR}/{m}_320_{TAG}/weights/best.pt'))
 """)
 
 code(r"""
@@ -46,14 +47,14 @@ print('classes:', cfg['names'])
 
 code(r"""
 # 3. Export. File names carry model, input size, dataset and quantization, e.g.
-#    yolo26n_320_ballrim_v1_int8.tflite  (the app reads the input size from the name).
+#    yolo26n_320_ballrimperson_v2_int8.tflite (the app reads input size AND class names from the name).
 from ultralytics import YOLO
 
 def export(m, size):
-    target = f'{OUT_DIR}/{m}_{size}_ballrim_v1_int8.tflite'
+    target = f'{OUT_DIR}/{m}_{size}_{TAG}_int8.tflite'
     if os.path.exists(target):
         print('skip (already exported):', target); return target
-    model = YOLO(f'{RUNS_DIR}/{m}_320_ballrim_v1/weights/best.pt')
+    model = YOLO(f'{RUNS_DIR}/{m}_320_{TAG}/weights/best.pt')
     try:
         path = model.export(format='litert', imgsz=size, quantize=8, data=f'{DATA_DIR}/data.yaml')
     except Exception as e:
@@ -73,8 +74,8 @@ for m in MODELS:
 """)
 
 code(r"""
-# 4. Check the files: input should be float32 [1, 3, S, S]; output [1, 6, N]
-#    (4 box values + 2 classes) with N = 2100 at 320 or 1344 at 256.
+# 4. Check the files: input should be float32 [1, 3, S, S]; output [1, 4 + classes, N]
+#    = [1, 7, N] for v2 (ball, rim, person), with N = 2100 at 320 or 1344 at 256.
 try:
     from ai_edge_litert.interpreter import Interpreter
 except ImportError:

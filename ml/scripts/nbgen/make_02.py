@@ -8,7 +8,8 @@ def code(t): cells.append({"cell_type": "code", "execution_count": None, "metada
 md(r"""
 # 02 – Train the ball/rim detector (Phase 2)
 
-Trains YOLO nano at **320×320** on `bw_ballrim_v1.zip` (made by `01_dataset`).
+Trains YOLO nano at **320×320** on the dataset zip made by `01_dataset`
+(v2: `bw_ballrimperson_v2.zip` – ball, rim, person; v1 was `bw_ballrim_v1.zip`).
 
 **Before running:** Runtime → Change runtime type → **T4 GPU**. Then Runtime → **Run all**.
 
@@ -27,9 +28,10 @@ drive.mount('/content/drive')
 
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
-DATA_ZIP   = f'{DRIVE_ROOT}/datasets/bw_ballrim_v1.zip'
+TAG        = 'ballrimperson_v2'                      # v1 was 'ballrim_v1'
+DATA_ZIP   = f'{DRIVE_ROOT}/datasets/bw_{TAG}.zip'
 RUNS_DIR   = f'{DRIVE_ROOT}/runs'                  # checkpoints live here (survive disconnects)
-DATA_DIR   = '/content/bw_ballrim_v1'              # dataset unzipped to fast local disk
+DATA_DIR   = f'/content/bw_{TAG}'                     # dataset unzipped to fast local disk
 os.makedirs(RUNS_DIR, exist_ok=True)
 assert os.path.exists(DATA_ZIP), 'Run 01_dataset first – dataset zip not found on Drive'
 """)
@@ -63,7 +65,7 @@ Kept close to Ultralytics defaults (they work well); the main choices are the sm
 
 code(r"""
 # 4. Settings.
-MODELS   = ['yolo26n', 'yolo11n']   # trained in this order; remove 'yolo11n' to save time
+MODELS   = ['yolo26n']              # chosen in v1 (better on the ball); add 'yolo11n' to compare
 IMGSZ    = 320
 EPOCHS   = 100
 PATIENCE = 25        # stop early if validation mAP hasn't improved for 25 epochs
@@ -75,7 +77,7 @@ code(r"""
 from ultralytics import YOLO
 
 def run_name(m):
-    return f'{m}_{IMGSZ}_ballrim_v1'
+    return f'{m}_{IMGSZ}_{TAG}'
 
 for m in MODELS:
     run_dir = f'{RUNS_DIR}/{run_name(m)}'
@@ -121,7 +123,7 @@ for m in MODELS:
                              precision=round(float(r.box.p[i]), 3), recall=round(float(r.box.r[i]), 3)))
 table = pd.DataFrame(rows)
 print(table.to_string(index=False))
-table.to_csv(f'{RUNS_DIR}/ballrim_v1_metrics.csv', index=False)
+table.to_csv(f'{RUNS_DIR}/{TAG}_metrics.csv', index=False)
 """)
 
 code(r"""

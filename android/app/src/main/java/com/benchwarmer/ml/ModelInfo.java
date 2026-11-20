@@ -20,15 +20,23 @@ public final class ModelInfo {
     private ModelInfo() {
     }
 
-    /** Our own detector's classes (order fixed by ml/notebooks/01_dataset: 0 = ball, 1 = rim). */
+    /** Our own v1 detector's classes (order fixed by ml/notebooks/01_dataset: 0 = ball, 1 = rim). */
     public static final String[] BALL_RIM_LABELS = {"ball", "rim"};
 
+    /** Our own v2 detector's classes: 0 = ball, 1 = rim, 2 = person. */
+    public static final String[] BALL_RIM_PERSON_LABELS = {"ball", "rim", "person"};
+
     /**
-     * Class names for a model file: our ball/rim models have "ballrim" in their name
-     * (e.g. yolo26n_320_ballrim_v1_int8.tflite); everything else is a stock COCO model.
+     * Class names for a model file, from its name:
+     *   ...ballrimperson... (v2, e.g. yolo26n_320_ballrimperson_v2_int8.tflite) → ball, rim, person
+     *   ...ballrim...       (v1, e.g. yolo26n_320_ballrim_v1_int8.tflite)       → ball, rim
+     *   anything else       → stock COCO model (80 classes)
+     * The longer name is checked first because "ballrimperson" also contains "ballrim".
      */
     public static String[] labelsForFileName(String fileName) {
-        return fileName.contains("ballrim") ? BALL_RIM_LABELS : CocoLabels.NAMES;
+        if (fileName.contains("ballrimperson")) return BALL_RIM_PERSON_LABELS;
+        if (fileName.contains("ballrim")) return BALL_RIM_LABELS;
+        return CocoLabels.NAMES;
     }
 
     /** Input size encoded in the file name, or 320 if there is none. */
