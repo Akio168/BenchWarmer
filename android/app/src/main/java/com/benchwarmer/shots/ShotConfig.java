@@ -42,8 +42,18 @@ public final class ShotConfig {
      */
     public double belowXFactor = 0.75;
 
-    /** No result this long after the attempt started → miss. */
+    /** No result this long after the attempt started → miss (extended while the ball rattles on the rim). */
     public double shotTimeoutSec = 2.5;
+
+    /** Hard limit for one shot, even while the ball keeps rattling on the rim. */
+    public double maxShotSec = 4.0;
+
+    /**
+     * "Rolled in" (rim-bounce or bank shot that drops in slowly): the ball's last position above the
+     * rim-box bottom, and where it crossed that bottom, must both be within this × rim width of the
+     * rim centre (i.e. the middle 60% of the rim). A ball rolling off the front/back edge is further out.
+     */
+    public double rollInZone = 0.3;
 
     /**
      * After the ball goes down into the rim, if it disappears (hidden by the net) for this long

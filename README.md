@@ -32,8 +32,14 @@ the ball and counts makes and misses live.
   entering the ring from above (moving down) and then drops below it under the rim or disappears
   into the net. A ball that comes down beside the rim, rolls off, or never resolves is a miss.
   Only the ball and rim are used – pose is off in shot mode (faster and cooler).
-- **Tracking:** a Kalman filter per axis predicts the ball through missed detections; the rim box
-  is median-smoothed, locked, and re-locked if the camera moves.
+- **Rim bounces and bank shots:** a ball that bounces or rattles on the rim and then drops in
+  slowly counts as a make if it was last seen at ring height in the middle of the rim and fell
+  under the middle ("rolled in"); rolling off the front/back edge stays a miss. Long rattles get
+  extra time (up to 4 s). After a backboard bounce the tracker picks the ball up again near where
+  it was last seen.
+- **Tracking:** a Kalman filter per axis predicts the ball through missed detections (and
+  re-acquires it after bounces); the rim box is median-smoothed, locked, and re-locked if the
+  camera moves.
 - **Shaky camera:** motion compensation measures how far the picture shifted (from the rim) and
   judges the ball relative to the rim. If the gyroscope reports big movement, counting pauses
   with a "Hold the phone still" banner.
@@ -42,9 +48,12 @@ the ball and counts makes and misses live.
     (1/1, 2/2, 3/2 and 30/0 makes/misses), checked automatically by a unit test.
   - Live, handheld, filming a test video on a monitor: 30/30 attempts found, 26/30 makes
     (20/30 before motion compensation).
+  - First real-court test (handheld, no tripod yet): simple shots counted well; bank shots and
+    rim-bounce-then-in shots were often missed → roll-in / bank-shot handling added
+    (simulated tests pass; real-court re-test pending).
   - ~13–17 FPS with YOLO only.
-- **Open:** "lazy" mode for heat (slow down when no ball is in view), accuracy on the developer's
-  own court footage.
+- **Open:** real-court re-test of bank shots and roll-ins, "lazy" mode for heat (slow down when no
+  ball is in view), measured accuracy on the developer's own court footage (tripod).
 
 ### Phase 2 – custom detector (v1)
 

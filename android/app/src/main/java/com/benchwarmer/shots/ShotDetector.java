@@ -11,9 +11,14 @@ import com.benchwarmer.tracking.TrackPoint;
  *   IDLE ──ball rises above the rim──▶ IN_FLIGHT ──enters the ring going DOWN (centre part)──▶ IN_RIM
  *                                         │                                                    │
  *                timeout, or ball seen below the rim without entering the ring   ball appears under the rim
- *                                         ▼                                         or vanishes into the net
+ *                (unless it "rolled in", see below)                                or vanishes into the net
+ *                                         ▼                                                    ▼
  *                                       MISS ◀──── ball pops back up / rolls out ───────────  MAKE
  *   After MISS/MAKE: COOLDOWN (wait for the ball to come back down) → IDLE.
+ *
+ * "Rolled in": a ball that bounced/rolled on the rim (or came off the backboard) and then drops
+ * in slowly never passes the fast "enters the ring" check. It still counts as a make if it was
+ * last seen at ring height in the middle of the rim and dropped below the rim under the middle.
  *
  * Image coordinates: y grows DOWNWARD, so "above the rim" means a SMALLER y.
  * Plain Java (no Android) → tested with simulated ball paths in ShotDetectorTest.
@@ -29,6 +34,7 @@ public final class ShotDetector {
     private double lastMeasuredTime = Double.NaN;
     private TrackPoint lastMeasured;
     private TrackPoint lastSeenAboveBottom; // last measured point not yet below the rim box bottom
+    private double lastRimContactTime = Double.NaN; // last time the ball was SEEN around the rim
 
     public ShotDetector() {
         this(new ShotConfig());
@@ -71,11 +77,18 @@ public final class ShotDetector {
                 if (ball != null && ball.measured && ball.y < rim.top - cfg.attemptAboveRim * rimW) {
                     phase = Phase.IN_FLIGHT;
                     attemptTime = t;
+                    lastRimContactTime = Double.NaN;
                 }
                 break;
 
             case IN_FLIGHT:
-                if (t - attemptTime > cfg.shotTimeoutSec) {
+                // Is the ball around the rim right now (bouncing/rolling on it, or just off the board)?
+                if (ball != null && ball.measured && Math.abs(ball.x - rimCx) <= cfg.belowXFactor * rimW
+                        && ball.y >= rim.top - 2 * ball.size && ball.y <= rim.bottom) {
+                    lastRimContactTime = t;
+                }
+                boolean rattling = t - lastRimContactTime < 0.5;    // false while NaN
+                if ((t - attemptTime > cfg.shotTimeoutSec && !rattling) || t - attemptTime > cfg.maxShotSec) {
                     result = finish(false, t, "timeout");
                     break;
                 }
@@ -97,11 +110,22 @@ public final class ShotDetector {
                         break;
                     }
                 }
-                // A make has to go through the ring (IN_RIM). If the ball is SEEN below the rim
-                // without having entered it, it came down beside it - in front, behind, or off the
-                // backboard. (From the side, a ball in front of the rim can look "under" it.)
+                // Seen below the rim without the fast entry. Usually it came down beside the rim (from
+                // the side, a ball in front of the rim can look "under" it) → miss. Exception: it was
+                // on the rim and dropped in slowly from the middle ("rolled in").
                 if (ball != null && ball.measured && ball.y > rim.bottom) {
-                    result = finish(false, t, "came down without going through the ring");
+                    boolean rolledIn = !Double.isNaN(lastRimContactTime) && rolledIn(ball, t, rim, rimCx, rimW);
+                    result = finish(rolledIn, t, rolledIn ? "rolled in off the rim"
+                            : "came down without going through the ring");
+                    break;
+                }
+                // Rolled in and vanished into the net: last seen at ring height in the middle of the
+                // rim, moving down, after touching the rim - and not seen since.
+                if (cfg.occlusionCountsAsMake && (ball == null || !ball.measured) && lastMeasured != null
+                        && !Double.isNaN(lastRimContactTime) && t - lastMeasuredTime >= cfg.occlusionMakeSec
+                        && lastMeasured.vy > 0 && lastMeasured.y >= rimLine - 0.5 * lastMeasured.size
+                        && Math.abs(lastMeasured.x - rimCx) <= cfg.rollInZone * rimW) {
+                    result = finish(true, t, "rolled in, hidden by the net");
                 }
                 break;
 
@@ -146,6 +170,21 @@ public final class ShotDetector {
         return result;
     }
 
+    /**
+     * Did a slow ball drop in from the rim? Its last position above the rim-box bottom must be at
+     * ring height in the middle of the rim, and it must cross the box bottom under the middle.
+     */
+    private boolean rolledIn(TrackPoint below, double t, Detection rim, double rimCx, double rimW) {
+        TrackPoint a = lastSeenAboveBottom;
+        if (a == null || t - a.t > 0.6 || below.y <= a.y) return false;
+        boolean atRingHeight = a.y >= rim.top - 0.5 * a.size;
+        boolean wasInMiddle = Math.abs(a.x - rimCx) <= cfg.rollInZone * rimW;
+        double f = (rim.bottom - a.y) / (below.y - a.y);
+        double xAtBottom = a.x + f * (below.x - a.x);
+        boolean droppedUnderMiddle = Math.abs(xAtBottom - rimCx) <= cfg.rollInZone * rimW;
+        return atRingHeight && wasInMiddle && droppedUnderMiddle;
+    }
+
     /** Back to the start (e.g. new session). */
     public void reset() {
         phase = Phase.IDLE;
@@ -153,6 +192,7 @@ public final class ShotDetector {
         lastMeasured = null;
         lastSeenAboveBottom = null;
         lastMeasuredTime = Double.NaN;
+        lastRimContactTime = Double.NaN;
     }
 
     private ShotEvent finish(boolean made, double t, String reason) {

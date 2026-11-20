@@ -13,7 +13,9 @@ import java.util.List;
  *    that grows when the tracker is unsure) - so a random round thing across the frame is ignored,
  *  - if nothing is inside the gate, keeps going on the prediction alone ("coasting") for up to
  *    {@code maxCoastSec}, which bridges the frames where the model misses the ball,
- *  - after that, gives up and waits for a confident detection to start a new track.
+ *  - if the ball reappears near where it was last SEEN but far from the prediction, it bounced
+ *    (backboard, rim) and changed direction: the track restarts there instead of being lost,
+ *  - after maxCoastSec without any of that, gives up and waits for a confident detection.
  *
  * Plain Java (no Android imports) → tested in BallTrackerTest.
  */
@@ -45,6 +47,7 @@ public final class BallTracker {
     private double lastT = Double.NaN;
     private double lastMeasuredT = Double.NaN;
     private double size;
+    private double lastMx, lastMy;        // where the ball was last actually seen
 
     public BallTracker() {
         this(new Config());
@@ -71,8 +74,20 @@ public final class BallTracker {
                 ky.update(centerY(match));
                 size = 0.7 * size + 0.3 * diameter(match);
                 lastMeasuredT = t;
-            } else if (t - lastMeasuredT > cfg.maxCoastSec) {
-                kx = ky = null;                     // lost it
+                lastMx = centerX(match);
+                lastMy = centerY(match);
+            } else {
+                Detection bounced = nearLastSeen(balls);
+                if (bounced != null) {
+                    // Far from the prediction but close to where we last saw it: the ball bounced
+                    // (e.g. off the backboard) and changed direction. Restart the track here.
+                    startTrack(bounced, t);
+                    lastT = t;
+                    return point(t, true);
+                }
+                if (t - lastMeasuredT > cfg.maxCoastSec) {
+                    kx = ky = null;                 // lost it
+                }
             }
             lastT = t;
             if (kx != null) {
@@ -88,14 +103,36 @@ public final class BallTracker {
             lastT = t;
             return null;
         }
+        startTrack(best, t);
+        size = diameter(best);
+        lastT = t;
+        return point(t, true);
+    }
+
+    private void startTrack(Detection d, double t) {
         double r2 = cfg.measurementNoisePx * cfg.measurementNoisePx;
         double vv = cfg.initVelocityStd * cfg.initVelocityStd;
         double aa = cfg.initAccelerationStd * cfg.initAccelerationStd;
-        kx = new KalmanAxis(centerX(best), cfg.jerkNoise, r2, vv, aa);
-        ky = new KalmanAxis(centerY(best), cfg.jerkNoise, r2, vv, aa);
-        size = diameter(best);
-        lastT = lastMeasuredT = t;
-        return point(t, true);
+        kx = new KalmanAxis(centerX(d), cfg.jerkNoise, r2, vv, aa);
+        ky = new KalmanAxis(centerY(d), cfg.jerkNoise, r2, vv, aa);
+        lastMeasuredT = t;
+        lastMx = centerX(d);
+        lastMy = centerY(d);
+    }
+
+    /** A detection within maxGateBallSizes ball widths of where the ball was last SEEN, or null. */
+    private Detection nearLastSeen(List<Detection> balls) {
+        double radius = Math.max(cfg.minGatePx, cfg.maxGateBallSizes * size);
+        Detection best = null;
+        double bestDist = radius;
+        for (Detection d : balls) {
+            double dist = Math.hypot(centerX(d) - lastMx, centerY(d) - lastMy);
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = d;
+            }
+        }
+        return best;
     }
 
     /** Forgets the current track (e.g. when a session restarts). */
