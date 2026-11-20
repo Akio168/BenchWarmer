@@ -11,10 +11,15 @@ def code(text):
                   "outputs": [], "source": text.strip("\n")})
 
 md(r"""
-# 01 – Build the ball/rim dataset (Phase 2)
+# 01 – Build the detector dataset (Phase 2)
 
-Downloads public basketball datasets from **Roboflow Universe**, converts their classes to our two
-classes **`ball`** and **`rim`**, merges them, and saves one zip to Google Drive for `02_train`.
+Downloads public basketball datasets from **Roboflow Universe**, converts their classes to ours,
+merges them, and saves one zip to Google Drive for `02_train`.
+
+- **v2 (current):** `ball`, `rim`, **`person`** – person lets the app later zoom in on the player
+  for pose (shot map). Zip: `bw_ballrimperson_v2.zip`.
+- v1 (2026-11-12): `ball`, `rim` only. To rebuild it, set `DATASET_NAME = 'bw_ballrim_v1'` and
+  `TARGET_CLASSES = ['ball', 'rim']` in steps 1 and 3.
 
 **Before running:**
 1. Runtime → Change runtime type → **CPU** is enough.
@@ -35,8 +40,9 @@ drive.mount('/content/drive')
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
 RAW_DIR    = f'{DRIVE_ROOT}/datasets/raw'          # one folder per downloaded source
-OUT_ZIP    = f'{DRIVE_ROOT}/datasets/bw_ballrim_v1.zip'
-WORK       = '/content/bw_ballrim_v1'              # merged dataset is built here (fast local disk)
+DATASET_NAME = 'bw_ballrimperson_v2'               # v1 was 'bw_ballrim_v1' (ball + rim only)
+OUT_ZIP    = f'{DRIVE_ROOT}/datasets/{DATASET_NAME}.zip'
+WORK       = f'/content/{DATASET_NAME}'            # merged dataset is built here (fast local disk)
 os.makedirs(RAW_DIR, exist_ok=True)
 print('Drive ready:', DRIVE_ROOT)
 """)
@@ -66,17 +72,18 @@ Names not listed fall back to a simple rule (anything with "ball"/"basketball" �
 
 code(r"""
 # 3. Sources. To add a dataset later, add one entry here and re-run.
-TARGET_CLASSES = ['ball', 'rim']   # index 0 = ball, 1 = rim  (the app relies on this order)
+# Index order matters - the app relies on it: 0 = ball, 1 = rim, 2 = person.
+TARGET_CLASSES = ['ball', 'rim', 'person']
 
 SOURCES = [
     # Not used: the-university-of-arizona-th1yv/basketball-shooting-robot – its only version (v1)
     # labels just 'rim'; balls are visible but unlabeled, which would teach "ball = background".
     dict(workspace='computer-vision-d5fjh', project='basketball-detection-dn6fg', version=4,
-         class_map={'ball': 'ball', 'basket': 'rim', 'person': None},
+         class_map={'ball': 'ball', 'basket': 'rim', 'person': 'person'},
          credit='Basketball detection, computer-vision-d5fjh (Roboflow Universe)'),
     dict(workspace='personal-project-effcw', project='basketball-hoop-ball-and-player-5axdt', version=1,
          class_map={'ball': 'ball', 'hoop': 'rim', '3pt_area': None, 'court': None,
-                    'number': None, 'paint': None, 'player': None},
+                    'number': None, 'paint': None, 'player': 'person'},
          credit='Basketball Hoop, Ball and Player, personal-project-effcw (Roboflow Universe)'),
 ]
 
@@ -84,7 +91,10 @@ SOURCES = [
 # still visible in its images but unlabeled, which teaches the model "that's background" - harmful.
 REQUIRE_ALL_CLASSES = True
 
-# Keep at most this fraction of images that end up with no ball/rim box ("background" images).
+# The safety check also covers person: a source without person labels has unlabeled people in
+# its images, which would teach "person = background". Both current sources label people.
+
+# Keep at most this fraction of images that end up with no box at all ("background" images).
 # A few teach the model what "nothing here" looks like; too many waste training time.
 MAX_BACKGROUND_FRACTION = 0.10
 
@@ -96,6 +106,8 @@ def fallback_map(name):
         return 'ball'
     if any(k in n for k in ('rim', 'hoop', 'basket', 'net')):
         return 'rim'
+    if any(k in n for k in ('person', 'player', 'people', 'shooter')):
+        return 'person' if 'person' in TARGET_CLASSES else None
     return None
 """)
 
@@ -241,13 +253,13 @@ with open(f'{WORK}/data.yaml', 'w') as f:
                     'names': {i: n for i, n in enumerate(TARGET_CLASSES)}}, f, sort_keys=False)
 
 with open(f'{WORK}/ATTRIBUTION.txt', 'w') as f:
-    f.write('BenchWarmer ball/rim dataset v1 is built from these Roboflow Universe datasets:\n')
+    f.write(f'BenchWarmer dataset {DATASET_NAME} ({", ".join(TARGET_CLASSES)}) is built from these Roboflow Universe datasets:\n')
     for src, _, _ in plans:
         f.write(f"- {src['credit']} – {src['workspace']}/{src['project']} v{src['version']}\n")
 
-print('\n split | images |  ball boxes |  rim boxes')
+print('\n split | images | ' + ' | '.join(f'{c} boxes' for c in TARGET_CLASSES))
 for split in ('train', 'val', 'test'):
-    print(f" {split:5} | {stats[(split,'images')]:6} | {stats[(split,'ball')]:11} | {stats[(split,'rim')]:10}")
+    print(f" {split:5} | {stats[(split,'images')]:6} | " + ' | '.join(f"{stats[(split, c)]:{len(c) + 6}}" for c in TARGET_CLASSES))
 """)
 
 code(r"""
@@ -266,7 +278,7 @@ if len(w):
 """)
 
 code(r"""
-# 8. Look at random training images with their boxes (orange = ball, cyan = rim). CHECK these.
+# 8. Look at random training images with their boxes (orange = ball, cyan = rim, green = person). CHECK these.
 import matplotlib.pyplot as plt
 from PIL import Image, ImageDraw
 imgs = random.sample(glob.glob(f'{WORK}/images/train/*'), 8)
@@ -277,7 +289,7 @@ for ax, path in zip(axes.flat, imgs):
     for l in open(f'{WORK}/labels/train/{stem}.txt'):
         c, cx, cy, w, h = [float(v) for v in l.split()[:5]]
         x0, y0 = (cx - w/2) * W, (cy - h/2) * H
-        d.rectangle([x0, y0, x0 + w*W, y0 + h*H], outline='orange' if c == 0 else 'cyan', width=4)
+        d.rectangle([x0, y0, x0 + w*W, y0 + h*H], outline={0: 'orange', 1: 'cyan', 2: 'lime'}.get(int(c), 'white'), width=4)
     ax.imshow(im); ax.set_title(stem[:40], fontsize=8); ax.axis('off')
 plt.tight_layout(); plt.show()
 """)

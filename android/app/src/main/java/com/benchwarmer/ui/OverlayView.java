@@ -34,6 +34,7 @@ public class OverlayView extends View {
 
     private final Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ballPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint personPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelBgPaint = new Paint();
     private final Paint bonePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -62,6 +63,9 @@ public class OverlayView extends View {
         ballPaint.set(boxPaint);
         ballPaint.setStrokeWidth(3 * dp);
         ballPaint.setColor(Color.rgb(255, 140, 0)); // orange for the ball
+
+        personPaint.set(boxPaint);
+        personPaint.setColor(Color.rgb(80, 220, 120)); // green for people (v2 model)
 
         labelPaint.setColor(Color.WHITE);
         labelPaint.setTextSize(12 * dp);
@@ -116,7 +120,8 @@ public class OverlayView extends View {
             float l = offsetX + d.left * scale, t = offsetY + d.top * scale;
             float rt = offsetX + d.right * scale, b = offsetY + d.bottom * scale;
             boolean isBall = "sports ball".equals(d.label) || "ball".equals(d.label);
-            canvas.drawRect(l, t, rt, b, isBall ? ballPaint : boxPaint);
+            boolean isPerson = "person".equals(d.label);
+            canvas.drawRect(l, t, rt, b, isBall ? ballPaint : isPerson ? personPaint : boxPaint);
 
             String text = String.format(java.util.Locale.US, "%s %.0f%%", d.label, d.score * 100);
             float tw = labelPaint.measureText(text);

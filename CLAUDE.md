@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 3 in progress – stopped 2026-11-14** (Phase 2 v1 done 2026-11-12 – own footage still open; see "▶ STOPPED HERE" at the end of the Progress log).
+Project status: **Phase 3 in progress – stopped 2026-11-20** (model v2 = ball+rim+person prepared, training pending; see "▶ STOPPED HERE (2026-11-20)" at the end of the Progress log).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -246,7 +246,7 @@ Don't start a phase until the previous one runs on the real phone.
 - **Live re-test with A+B** (same handheld monitor setup): 30/30 attempts, **26/30 makes** (was 20/30); timeouts 6 → 0; remaining 4 errors = 3× "came down without going through the ring", 1× "rolled off the side" (fast hand movement / blur). Steady replay of the same video: 30/30. Tripod still recommended.
 - Not yet: lazy shot-mode pipeline (slow down when no ball), real accuracy on own court footage.
 
-**▶ STOPPED HERE (2026-11-14). Resume from this list.**
+**2026-11-14 stop list (superseded by 2026-11-20 below)**
 - Last commits: `6c2ce1f` (motion compensation + shake pause), `1cfa47e` (README up to date). All pushed; working tree clean.
 - Test videos deleted from the PC (re-download URLs are in `ml/notebooks/05_video_detections` / `make_05.py`); `test_videos/detections/*.csv` (200 KB, git-ignored) kept so `ReplayTest` keeps running (4/4).
 - Phase 3 done so far: tracker + make/miss logic, landscape mode, live HUD (score, MAKE!/MISS, trail, Reset), motion compensation, gyroscope "hold still" pause.
@@ -267,3 +267,18 @@ Don't start a phase until the previous one runs on the real phone.
   - `BallTracker` bounce re-acquire: no detection in the prediction gate but one within `maxGateBallSizes` ball widths of where the ball was last SEEN → restart the track there.
 - New tests: roll-in off the front rim, 1.8 s rattle, roll-in hidden by the net, roll-off the front rim (must stay a miss), bank shot (visible / hidden at the backboard), tracker bounce re-acquire. 58 tests pass; replay still 4/4.
 - Still unverified on a real court. Suggested: a session recorder (save per-frame detections to a CSV on the phone, pull via adb, replay on the PC) for the next court test – developer chose not to build it yet.
+
+**2026-11-20 — model v2 = ball + rim + person (prepared, not trained yet)**
+- Why: MediaPipe pose can't find a distant player (its person finder sees the whole frame shrunk to ~224 px). Running pose more often doesn't help. Plan: YOLO finds the person → crop/zoom around them → pose on the crop. Needed in Phase 4 (shot map: feet), not Phase 3. Pose stays off in shot mode.
+- **Naming change:** v2 = public data + `person` class (trainable now); the developer's own court footage becomes **v3** (people must be labelled there too).
+- Notebooks (generators in `ml/scripts/nbgen/`): `01_dataset` builds `bw_ballrimperson_v2.zip` with `TARGET_CLASSES = ['ball','rim','person']` (`person`←dn6fg `person`, `player`←effcw `player`); `02_train` (`TAG = 'ballrimperson_v2'`, yolo26n only), `03_export` → `MyDrive/BenchWarmer/models/ballrimperson_v2/yolo26n_{320,256}_ballrimperson_v2_int8.tflite`, `05_video_detections` uses the v2 model. Merge tested locally on fake data. v1 can be rebuilt by switching the names back.
+- App: `ModelInfo.labelsForFileName` → "ballrimperson" = ball/rim/person (checked before "ballrim"); default detector prefers `yolo26n_320_ballrimperson*`, else v1; person boxes drawn green; `ShotSession` ignores person. 58 tests pass.
+- **Next:** developer runs `01_dataset` (CPU) → `02_train` (T4, ~70 min) → `03_export` (CPU); then copy the .tflite into assets, compare ball/rim accuracy with v1 (must not get worse), benchmark on the phone, re-run `05` + replay (must stay 4/4).
+
+**▶ STOPPED HERE (2026-11-20). Resume from this list.**
+- All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
+- **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.
+- **Then (Claude):** check v2 ball/rim accuracy ≥ v1 (v1 INT8 320: ball mAP50 0.821 / R 0.762, rim 0.994); copy `yolo26n_320_ballrimperson_v2_int8.tflite` into assets (copy-share-trash via Drive only with the developer's OK, or developer downloads); benchmark on the phone + `docs/benchmarks.md`; re-run `05_video_detections` with v2 and `ReplayTest` (must stay 4/4).
+- **Still open (Phase 3):** real-court re-test of bank shots / roll-ins; confirm the "Hold the phone still" banner on the phone; lazy shot mode + 20-min heat test; measured accuracy on own court footage (tripod arriving).
+- **Later (Phase 4):** pose on a zoomed crop around the v2 person box, for the shooter's feet.
+- Housekeeping for the developer: empty Google Drive trash (temporary `tmp-share …` copies).
