@@ -256,3 +256,14 @@ Don't start a phase until the previous one runs on the real phone.
   3. Accuracy on the developer's own court footage (tripod, landscape, behind-side angle) – needed to call Phase 3 done; same session gives Phase 2 v2 training frames.
 - **Open (Phase 2 leftovers):** own footage → semi-automatic labelling → `ballrim_v2`; `04_eval` notebook; raw3/raw5-style hoops (angled backboard) are barely detected by v1.
 - Housekeeping for the developer: empty Google Drive trash (temporary `tmp-share …` copies of models/CSVs).
+
+**2026-11-20 — roll-ins and bank shots**
+- Developer's first real-court test (handheld, no tripod yet, nothing recorded): simple shots work well; **bank shots and rim-bounce-then-in shots** often missed.
+- Causes (by reasoning + simulation, no court data): a slow drop from the rim never passes the fast entry check (`minEntrySpeed`) → "came down without going through the ring"; long rattles hit the 2.5 s timeout; after a backboard bounce the Kalman prediction kept going into the board, so the reappearing ball fell outside the gate and the key frames were lost.
+- Fixes:
+  - `ShotDetector` "rolled in" path: in IN_FLIGHT, if the ball was seen around the rim (|dx| ≤ 0.75 w, from 2 ball sizes above the rim to its bottom) and is then seen below the rim box, it's a make only if its last point above the box bottom was at ring height AND within `rollInZone` (0.3 w) of the centre AND it crossed the box bottom within 0.3 w of the centre. Front/back-edge roll-offs fail this (the real backboard roll-off in three_score_two_miss stays a miss).
+  - Rolled in and hidden by the net: last seen at ring height in the middle, moving down, after rim contact, unseen for `occlusionMakeSec` → make.
+  - Timeout extended while the ball is still at the rim (contact within 0.5 s), hard cap `maxShotSec` 4 s.
+  - `BallTracker` bounce re-acquire: no detection in the prediction gate but one within `maxGateBallSizes` ball widths of where the ball was last SEEN → restart the track there.
+- New tests: roll-in off the front rim, 1.8 s rattle, roll-in hidden by the net, roll-off the front rim (must stay a miss), bank shot (visible / hidden at the backboard), tracker bounce re-acquire. 58 tests pass; replay still 4/4.
+- Still unverified on a real court. Suggested: a session recorder (save per-frame detections to a CSV on the phone, pull via adb, replay on the PC) for the next court test – developer chose not to build it yet.

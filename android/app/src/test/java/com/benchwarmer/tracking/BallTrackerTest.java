@@ -80,6 +80,22 @@ public class BallTrackerTest {
     }
 
     @Test
+    public void followsTheBallAfterItBouncesOffTheBackboard() {
+        // Ball flies right towards the backboard, is hidden for 3 frames while it bounces, and
+        // reappears moving LEFT - far from where the tracker predicted, but close to where it was
+        // last seen. The tracker must pick it up again instead of coasting on into the backboard.
+        BallTracker tr = new BallTracker();
+        double t = 0;
+        for (int i = 0; i < 8; i++, t += DT) tr.update(t, Arrays.asList(ball(300 + 25 * i, 150, 0.8f)));
+        for (int i = 0; i < 3; i++, t += DT) tr.update(t, none());            // hidden at the board
+        TrackPoint p = tr.update(t, Arrays.asList(ball(440, 180, 0.8f)));     // coming back down-left
+        assertNotNull(p);
+        assertTrue("should be measured, not predicted", p.measured);
+        assertEquals(440, p.x, 1.0);
+        assertEquals(180, p.y, 1.0);
+    }
+
+    @Test
     public void weakDetectionDoesNotStartATrack() {
         assertNull(new BallTracker().update(0, Arrays.asList(ball(100, 100, 0.3f))));
     }

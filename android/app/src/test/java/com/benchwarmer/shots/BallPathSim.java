@@ -85,6 +85,23 @@ final class BallPathSim {
         return fly((targetX - x) / total, -up, total + after);
     }
 
+    /**
+     * Ball rolls along the rim: moves horizontally to x + dx at constant height (no gravity - the
+     * rim holds it up) over `seconds`. Used for rattles / roll-ins.
+     */
+    BallPathSim roll(double dx, double seconds) {
+        int n = (int) Math.floor(seconds * FPS + 1e-9);
+        double x0 = x;
+        for (int i = 0; i < n; i++) {
+            frames.add(new Frame(t, x0 + dx * i / n, y));
+            t += DT;
+        }
+        x = x0 + dx;
+        vx = dx / seconds;
+        vy = 0;
+        return this;
+    }
+
     /** Ball sits still (e.g. held / on the floor) for `seconds`. */
     BallPathSim hold(double seconds) {
         int n = (int) Math.round(seconds * FPS);

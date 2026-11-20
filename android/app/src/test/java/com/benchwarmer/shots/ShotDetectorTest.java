@@ -127,6 +127,81 @@ public class ShotDetectorTest {
         assertFalse(describe(e), e.get(1).made);
     }
 
+    // ---- Rim bounces, roll-ins and bank shots (slow or unusual entries) --------------------------
+
+    /** Rim box: x 400–460 (centre 430, width 60), y 200–215, ring line 203.75. */
+    private static final double RIM_TOP = 200;
+
+    @Test
+    public void rollIn_bouncesOnFrontRimThenDropsInSlowly() {
+        // Hits the front of the rim, small bounce, rolls to the middle, then drops in slowly
+        // (too slow for the normal "enters the ring" check).
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(100, RIM_CX - 26, RIM_TOP - 6, 0);
+        sim.moveTo(RIM_CX - 26, RIM_TOP - 6).fly(60, -180, 0.3);   // little bounce up off the front rim
+        sim.moveTo(sim.frames.get(sim.frames.size() - 1).x, RIM_TOP - 4).roll(RIM_CX - sim.frames.get(sim.frames.size() - 1).x, 0.4);
+        sim.fly(0, 0, 0.6);                                         // drops through the middle
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void rollIn_longRattleStillCountsAfterTwoAndAHalfSeconds() {
+        // Ball arrives at the rim, then rattles around on it for 1.8 s before dropping in -
+        // the whole shot takes longer than the normal 2.5 s timeout.
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(100, RIM_CX + 20, RIM_TOP - 6, 0);
+        sim.moveTo(RIM_CX + 20, RIM_TOP - 6).roll(-30, 0.6).roll(25, 0.6).roll(-15, 0.6);
+        sim.fly(0, 0, 0.6);
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void rollIn_hiddenByTheNet() {
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(100, RIM_CX + 20, RIM_TOP - 6, 0);
+        sim.moveTo(RIM_CX + 20, RIM_TOP - 6).roll(-20, 0.5);
+        sim.fly(0, 40, 0.8);
+        sim.hideWhen(f -> f.y > RIM_TOP + 6);          // net hides it once it drops into the ring
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void rollsOffTheFrontRim_isAMiss() {
+        // Comes off the backboard, rolls across the rim towards the shooter and falls off the
+        // FRONT edge (like the backboard roll-off in the real test video).
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(100, RIM_CX + 15, RIM_TOP - 6, 0);
+        sim.moveTo(RIM_CX + 15, RIM_TOP - 6).roll(-50, 0.5);   // ends at x 395: just past the front edge
+        sim.fly(-60, 0, 0.7);
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertFalse(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void bankShot_offTheBackboardAndIn() {
+        // Goes past the rim to the backboard (x 475), bounces back and drops through the middle.
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(90, 475, 160, 0);
+        sim.moveTo(475, 160).fly(-187, 50, 0.8);
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void bankShot_ballHiddenAtTheBackboard() {
+        // Same bank shot, but the detector loses the ball near the backboard (x > 450), so the
+        // tracker has to cope with the sudden change of direction.
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(90, 475, 160, 0);
+        sim.moveTo(475, 160).fly(-187, 50, 0.8);
+        sim.hideWhen(f -> f.x > 450);
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
     @Test
     public void stats() {
         ShotStats s = new ShotStats();
