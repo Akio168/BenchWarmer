@@ -286,6 +286,13 @@ Don't start a phase until the previous one runs on the real phone.
 
 **▶ 2026-12-02 stop:** swish fix + recorder committed and pushed. Developer plans to run v2 training (01 → 02 → 03 below) on 2026-12-03 (and start v3). For 01, paste cells 5 (class mapping), 6 (counts table) and 9 (saved zip).
 
+**Make/miss game plan (agreed 2026-12-02)** – stay rule-based now; move towards a trained classifier only when the data exists.
+1. **Now:** rules (`ShotDetector`) + fixes from real failures. Every court session: press Reset, **record (DetectionLog) AND note the true makes/attempts** (later: true result per shot, e.g. by a second camera or a quick note per miss). Each session ≈ 80 labelled shots. Pulled CSVs go to `test_videos/detections/` + `replay_ground_truth.csv` → replay regression set grows.
+2. **v2 (next):** public data + `person` (for Phase 4 pose crops). Must not get worse on ball/rim than v1.
+3. **v3 (own footage):** clean camera-app videos (no overlays) from the developer's court/angles, labelled semi-automatically. **Add a `ball_in_net` class** (ball inside the net, partly hidden) – fixes the main weakness (ball unseen in the net) inside the existing training pipeline. Needs app support: `ModelInfo` labels, `DetectionLog.classId`, `ShotDetector` (ball_in_net seen = strong make evidence). Labels needed: a few hundred frames of ball-in-net.
+4. **Trajectory classifier (later, when ≥ 300 recorded + labelled shots):** small model on the recorded ball positions around the rim (from the CSVs) → make/miss; trained in Colab in minutes, tiny on the phone. Start as a second opinion only for shots the rules are unsure about; adopt it only if the replay shows it beats the rules.
+5. **Not planned:** video classifier on rim crops (most data + most phone compute; not worth it on the Snapdragon 685 yet).
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.
