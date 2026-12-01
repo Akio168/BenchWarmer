@@ -56,6 +56,16 @@ public final class ShotConfig {
     public double rollInZone = 0.3;
 
     /**
+     * "Through the net, unseen" (rim near the top of the picture, ball out of view above it, then
+     * hidden by the net): the ball must have been last seen above the rim at most this long ago...
+     */
+    public double hiddenDropMaxSec = 1.5;
+    /** ...and be first seen again within this × rim width of the rim centre, horizontally... */
+    public double netExitZone = 0.5;
+    /** ...and no more than this × rim width below the rim box (i.e. just coming out of the net). */
+    public double netExitDepth = 1.0;
+
+    /**
      * After the ball goes down into the rim, if it disappears (hidden by the net) for this long
      * without coming back out above or beside the rim, count it as a make.
      */

@@ -202,6 +202,62 @@ public class ShotDetectorTest {
         assertTrue(describe(e), e.get(0).made);
     }
 
+    // ---- Ball out of view above the frame, then hidden by the net (real court, 2026-11-30) -------
+    // On the developer's court the rim is near the TOP of the picture: a high shot leaves the frame,
+    // comes back just above the rim and goes straight into the net, so the ball is (almost) never
+    // seen entering the ring. Its next sighting is when it drops out under the net.
+
+    /** Top of the picture in these tests: the ball is invisible above this y. */
+    private static final double FRAME_TOP = 120;
+    /** The net hides the ball from just above the ring down to a little below the rim box. */
+    private static final double NET_BOTTOM = 225;
+
+    @Test
+    public void swish_outOfViewAboveThenHiddenByNet_isAMake() {
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(40, RIM_CX, RIM_LINE, 0.5);
+        sim.hideWhen(f -> f.y < FRAME_TOP || (f.y > RIM_TOP - 10 && f.y < NET_BOTTOM));
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void swish_outOfViewAbove_seenOnlyUnderTheNet_isAMake() {
+        // Not even one frame between the top of the picture and the rim: the ball is next seen
+        // under the net.
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(40, RIM_CX, RIM_LINE, 0.5);
+        sim.hideWhen(f -> f.y < NET_BOTTOM && f.t > 0.3);
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertTrue(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void outOfViewAbove_thenComesDownBesideTheRim_isAMiss() {
+        // Same visibility, but the ball lands a rim width short of the centre.
+        BallPathSim sim = new BallPathSim(150, 380).shotThrough(40, RIM_CX - 60, RIM_LINE, 0.5);
+        sim.hideWhen(f -> f.y < FRAME_TOP || (f.y > RIM_TOP - 10 && f.y < NET_BOTTOM));
+        List<ShotEvent> e = sim.run();
+        assertEquals(describe(e), 1, e.size());
+        assertFalse(describe(e), e.get(0).made);
+    }
+
+    @Test
+    public void swish_hiddenByNet_detectorMisses30PercentOfFrames() {
+        for (long seed = 1; seed <= 20; seed++) {
+            BallPathSim sim = new BallPathSim(150, 380).shotThrough(40, RIM_CX, RIM_LINE, 0.5);
+            // Random misses on the way down to the rim. (Not on the fast rise or the short fall
+            // under the net: this simulated ball leaves the picture ~3 frames after the net, and a
+            // tracker can't restart from 1-2 detections - a separate limit, not this rule's.)
+            java.util.Random r = new java.util.Random(seed);
+            sim.hideWhen(f -> (f.t > 0.45 && f.y < RIM_TOP && r.nextDouble() < 0.3)
+                    || f.y < FRAME_TOP || (f.y > RIM_TOP - 10 && f.y < NET_BOTTOM));
+            List<ShotEvent> e = sim.run();
+            assertEquals("seed " + seed + " " + describe(e), 1, e.size());
+            assertTrue("seed " + seed + " " + describe(e), e.get(0).made);
+        }
+    }
+
     @Test
     public void stats() {
         ShotStats s = new ShotStats();

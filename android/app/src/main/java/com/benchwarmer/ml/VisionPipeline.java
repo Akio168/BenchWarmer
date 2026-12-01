@@ -5,10 +5,16 @@ import android.graphics.Bitmap;
 import android.util.Log;
 
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.shots.DetectionLog;
 import com.benchwarmer.shots.ShotEvent;
 import com.benchwarmer.shots.ShotSession;
 
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileWriter;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -125,6 +131,17 @@ public final class VisionPipeline implements AutoCloseable {
     private final ShotSession shotSession = new ShotSession();
     private volatile boolean resetRequested = false;
 
+    /**
+     * Session recorder: every frame's detections go to a CSV so a court session can be replayed on
+     * the PC (ReplayTest). One file per session (new file after Reset or a model switch), in the
+     * app's own storage - no permission needed. Fetch them with:
+     *   adb pull /sdcard/Android/data/com.benchwarmer/files/sessions
+     * ~3 MB per 20 minutes.
+     */
+    public static final boolean RECORD_SESSIONS = true;
+    private DetectionLog recorder;      // null until the first frame of a session (or if it failed)
+    private String recorderFile = "";
+    private boolean recorderFailed;
     private final MovingAverage detPreMs = new MovingAverage(0.1);
     private final MovingAverage detInferMs = new MovingAverage(0.1);
     private final MovingAverage detPostMs = new MovingAverage(0.1);
@@ -256,19 +273,22 @@ public final class VisionPipeline implements AutoCloseable {
         frameCount++;
 
         // Shot tracking: same ShotSession class the real-video replay test checks.
+        int uprightW = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
+        int uprightH = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
         if (resetRequested) {
             resetRequested = false;
             shotSession.reset();
+            closeRecorder();                        // the next frame starts a new file
             Log.i(TAG, "Shot session reset");
         }
-        ShotEvent shot = shotSession.update(timestampMs / 1000.0, detections, cameraMoving);
+        double t = timestampMs / 1000.0;
+        ShotEvent shot = shotSession.update(t, detections, cameraMoving);
         if (shot != null) {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
+        record(t, detections, cameraMoving, shot, uprightW, uprightH);
 
         totalMs.add((System.nanoTime() - start) / 1e6 + convertMillis);
-        int uprightW = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
-        int uprightH = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
         String hud = buildHud(uprightW, uprightH, analysisFps);
         if (frameCount % 30 == 0) {
             Log.i(TAG, hud.replace("\n", " | "));
@@ -281,6 +301,7 @@ public final class VisionPipeline implements AutoCloseable {
     private void applyRequestedOptions() {
         int det = requestedDetector;
         if (det != loadedDetector) {
+            closeRecorder();                        // new model → new recording file
             if (detector != null) {
                 detector.close();
                 detector = null;
@@ -353,7 +374,50 @@ public final class VisionPipeline implements AutoCloseable {
             sb.append("Pose: off");
         }
         sb.append(String.format(Locale.US, "\nBitmap convert %.1f ms", convertMs.get()));
+        if (recorder != null) {
+            sb.append(String.format(Locale.US, "\nREC %s (%d frames)", recorderFile, recorder.frames()));
+        } else if (recorderFailed) {
+            sb.append("\nREC failed (see logcat)");
+        }
         return sb.toString();
+    }
+
+    /** Writes this frame to the session recording, opening a new file at the start of a session. */
+    private void record(double t, List<Detection> detections, boolean cameraMoving, ShotEvent shot,
+                        int frameW, int frameH) {
+        if (!RECORD_SESSIONS || recorderFailed) return;
+        try {
+            if (recorder == null) {
+                // getExternalFilesDir = the app's private folder on shared storage
+                // (/sdcard/Android/data/com.benchwarmer/files/...): no permission, adb can pull it.
+                File dir = context.getExternalFilesDir("sessions");
+                if (dir == null) throw new IOException("shared storage not available");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("can't create " + dir);
+                recorderFile = "session_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv";
+                File file = new File(dir, recorderFile);
+                DetectorOption opt = detectorOptions.get(loadedDetector);
+                recorder = new DetectionLog(new BufferedWriter(new FileWriter(file)), frameW, frameH,
+                        opt.asset == null ? "none" : opt.asset);
+                Log.i(TAG, "Recording session to " + file.getAbsolutePath());
+            }
+            recorder.frame(t, detections, cameraMoving);
+            if (shot != null) recorder.shot(shot);
+        } catch (IOException e) {
+            Log.e(TAG, "Session recording failed, turning it off", e);
+            recorderFailed = true;
+            closeRecorder();
+        }
+    }
+
+    private void closeRecorder() {
+        if (recorder == null) return;
+        try {
+            recorder.close();                       // also flushes the last frames to disk
+            Log.i(TAG, "Saved " + recorderFile + " (" + recorder.frames() + " frames)");
+        } catch (IOException e) {
+            Log.e(TAG, "Closing the session recording failed", e);
+        }
+        recorder = null;
     }
 
     /** Runs a task on the pose thread and waits for its result (null if it failed). */
@@ -368,6 +432,7 @@ public final class VisionPipeline implements AutoCloseable {
 
     @Override
     public void close() {
+        closeRecorder();
         if (detector != null) detector.close();
         detector = null;
         final PoseEstimator p = pose;

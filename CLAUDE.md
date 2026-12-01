@@ -10,7 +10,7 @@ player, a computer vision model runs **locally on the phone** (no server), and t
 3. **Dribble trainer** – a game mode where virtual targets/obstacles appear on screen and the
    player must touch them with a hand while keeping the dribble going, earning points.
 
-Project status: **Phase 3 in progress – stopped 2026-11-20** (model v2 = ball+rim+person prepared, training pending; see "▶ STOPPED HERE (2026-11-20)" at the end of the Progress log).
+Project status: **Phase 3 in progress – updated 2026-12-02** (first court session analysed, swish fix + session recorder done and waiting for a recorded court session; model v2 = ball+rim+person still not trained; see "2026-12-02" and "▶ STOPPED HERE" at the end of the Progress log).
 The developer is **learning Java and Android** — explain
 non-obvious Java/Android concepts briefly in comments and in chat, and prefer clear code over
 clever code.
@@ -274,6 +274,17 @@ Don't start a phase until the previous one runs on the real phone.
 - Notebooks (generators in `ml/scripts/nbgen/`): `01_dataset` builds `bw_ballrimperson_v2.zip` with `TARGET_CLASSES = ['ball','rim','person']` (`person`←dn6fg `person`, `player`←effcw `player`); `02_train` (`TAG = 'ballrimperson_v2'`, yolo26n only), `03_export` → `MyDrive/BenchWarmer/models/ballrimperson_v2/yolo26n_{320,256}_ballrimperson_v2_int8.tflite`, `05_video_detections` uses the v2 model. Merge tested locally on fake data. v1 can be rebuilt by switching the names back.
 - App: `ModelInfo.labelsForFileName` → "ballrimperson" = ball/rim/person (checked before "ballrim"); default detector prefers `yolo26n_320_ballrimperson*`, else v1; person boxes drawn green; `ShotSession` ignores person. 58 tests pass.
 - **Next:** developer runs `01_dataset` (CPU) → `02_train` (T4, ~70 min) → `03_export` (CPU); then copy the .tflite into assets, compare ball/rim accuracy with v1 (must not get worse), benchmark on the phone, re-run `05` + replay (must stay 4/4).
+
+**2026-12-02 — first real-court session analysed + session recorder**
+- Developer recorded the phone SCREEN during a 20-min real session (2026-11-30, phone held still, rim near the top of the picture). Full analysis: `docs/court_test_2026-11-30.md`. 14–16 FPS all session at thermal SEVERE. App: 81 attempts / 60 makes on video; checked frames → makes reliable, but ≥ 4 (likely 6) of 21 misses were real makes (swishes) → real ≈ 79–81% vs app 74%.
+- Cause (reproduced in sim): ball leaves the top of the frame, reappears ≤ 1 frame above the rim, hidden by the net, first seen under it → (1) `BallTracker` one-frame track (no speed) blocked the ball below; (2) "seen below without entering" = MISS.
+- Fixes: `BallTracker` – a track seen once doesn't block a confident detection elsewhere; `ShotDetector` "through the net, unseen" make rule (`ShotConfig.hiddenDropMaxSec` 1.5, `netExitZone` 0.5, `netExitDepth` 1.0). Tests added; 65 pass; replay 4/4. **Not verified on court data yet.**
+- **Session recorder:** `shots/DetectionLog` (plain Java) + `VisionPipeline.RECORD_SESSIONS` – one CSV per session (new file after Reset or model switch) in `/sdcard/Android/data/com.benchwarmer/files/sessions/` (~3 MB / 20 min). Marker row per frame (`cls -1`, last column = camera moving), `#shot` comment lines = app's live verdicts. `ReplayTest` reads it (`#source=phone` header). HUD shows "REC file (n frames)". Installed and checked on the phone.
+- adb isn't on PATH: use `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+
+**Next court session (developer):** tripod/still phone, press **Reset** at the start (fresh file + 0/0), **count your own makes/attempts** (or film with a second camera), afterwards: `adb pull /sdcard/Android/data/com.benchwarmer/files/sessions` → put the CSV in `test_videos/detections/` and add the true counts to `src/test/resources/replay_ground_truth.csv` (name = file name without .csv). Then Claude replays/tunes. Also, if possible, a clean camera-app video from the same spot (v3 training frames – screen recordings have overlays).
+
+**▶ 2026-12-02 stop:** swish fix + recorder committed and pushed. Developer plans to run v2 training (01 → 02 → 03 below) on 2026-12-03 (and start v3). For 01, paste cells 5 (class mapping), 6 (counts table) and 9 (saved zip).
 
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.

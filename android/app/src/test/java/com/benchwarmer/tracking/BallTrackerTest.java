@@ -141,4 +141,19 @@ public class BallTrackerTest {
         for (int i = 0; i < 3; i++) r = rt.update(Arrays.asList(newPlace));   // only 3 sightings
         assertEquals(334, r.left, 1e-3);
     }
+
+    @Test
+    public void trackSeenOnlyOnce_doesNotBlockTheRealBall() {
+        // The ball is seen for ONE frame just above the rim (it came back into the picture), then
+        // vanishes into the net and reappears 90 px lower. A one-frame track has no speed yet, so
+        // its prediction stays put - it must not stop the tracker from picking up the ball below.
+        BallTracker tr = new BallTracker();
+        tr.update(0, Arrays.asList(ball(412, 160, 0.8f)));
+        tr.update(DT, none());                                         // in the net
+        TrackPoint p = tr.update(2 * DT, Arrays.asList(ball(441, 250, 0.8f)));
+        assertNotNull(p);
+        assertTrue("should follow the ball under the net: " + p, p.measured);
+        assertEquals(441, p.x, 1e-6);
+        assertEquals(250, p.y, 1e-6);
+    }
 }
