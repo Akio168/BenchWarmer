@@ -15,6 +15,8 @@ import java.util.List;
  *    {@code maxCoastSec}, which bridges the frames where the model misses the ball,
  *  - if the ball reappears near where it was last SEEN but far from the prediction, it bounced
  *    (backboard, rim) and changed direction: the track restarts there instead of being lost,
+ *  - a track seen in only ONE frame has no speed yet (its prediction just sits still), so it never
+ *    blocks a confident detection elsewhere: the track restarts there,
  *  - after maxCoastSec without any of that, gives up and waits for a confident detection.
  *
  * Plain Java (no Android imports) → tested in BallTrackerTest.
@@ -48,6 +50,7 @@ public final class BallTracker {
     private double lastMeasuredT = Double.NaN;
     private double size;
     private double lastMx, lastMy;        // where the ball was last actually seen
+    private int hits;                     // how many frames the current track was actually seen in
 
     public BallTracker() {
         this(new Config());
@@ -76,12 +79,23 @@ public final class BallTracker {
                 lastMeasuredT = t;
                 lastMx = centerX(match);
                 lastMy = centerY(match);
+                hits++;
             } else {
                 Detection bounced = nearLastSeen(balls);
                 if (bounced != null) {
                     // Far from the prediction but close to where we last saw it: the ball bounced
                     // (e.g. off the backboard) and changed direction. Restart the track here.
                     startTrack(bounced, t);
+                    lastT = t;
+                    return point(t, true);
+                }
+                if (hits < 2 && mostConfident(balls) != null) {
+                    // Seen only once: no speed estimate yet, so "far from the prediction" means
+                    // nothing. Real example: the ball shows for one frame above the rim, goes into
+                    // the net and comes out below - follow it there instead of a frozen guess.
+                    Detection d = mostConfident(balls);
+                    startTrack(d, t);
+                    size = diameter(d);
                     lastT = t;
                     return point(t, true);
                 }
@@ -95,10 +109,7 @@ public final class BallTracker {
             }
         }
         // No track: start one from the most confident detection.
-        Detection best = null;
-        for (Detection d : balls) {
-            if (d.score >= cfg.startScore && (best == null || d.score > best.score)) best = d;
-        }
+        Detection best = mostConfident(balls);
         if (best == null) {
             lastT = t;
             return null;
@@ -118,6 +129,16 @@ public final class BallTracker {
         lastMeasuredT = t;
         lastMx = centerX(d);
         lastMy = centerY(d);
+        hits = 1;
+    }
+
+    /** The highest-scoring detection that is confident enough to start a track, or null. */
+    private Detection mostConfident(List<Detection> balls) {
+        Detection best = null;
+        for (Detection d : balls) {
+            if (d.score >= cfg.startScore && (best == null || d.score > best.score)) best = d;
+        }
+        return best;
     }
 
     /** A detection within maxGateBallSizes ball widths of where the ball was last SEEN, or null. */

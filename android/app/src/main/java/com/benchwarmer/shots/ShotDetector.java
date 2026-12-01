@@ -20,6 +20,12 @@ import com.benchwarmer.tracking.TrackPoint;
  * in slowly never passes the fast "enters the ring" check. It still counts as a make if it was
  * last seen at ring height in the middle of the rim and dropped below the rim under the middle.
  *
+ * "Through the net, unseen": with the rim near the top of the picture, a high shot leaves the
+ * frame, comes back just above the rim and vanishes into the net, so it's never seen entering.
+ * It's a make if it was last seen ABOVE the rim, not seen at all while passing the rim box, and
+ * next seen just under the net, close to the middle. (A ball coming down in front of or beside
+ * the net stays visible, or lands further out.)
+ *
  * Image coordinates: y grows DOWNWARD, so "above the rim" means a SMALLER y.
  * Plain Java (no Android) → tested with simulated ball paths in ShotDetectorTest.
  */
@@ -114,9 +120,13 @@ public final class ShotDetector {
                 // the side, a ball in front of the rim can look "under" it) → miss. Exception: it was
                 // on the rim and dropped in slowly from the middle ("rolled in").
                 if (ball != null && ball.measured && ball.y > rim.bottom) {
-                    boolean rolledIn = !Double.isNaN(lastRimContactTime) && rolledIn(ball, t, rim, rimCx, rimW);
-                    result = finish(rolledIn, t, rolledIn ? "rolled in off the rim"
-                            : "came down without going through the ring");
+                    if (!Double.isNaN(lastRimContactTime) && rolledIn(ball, t, rim, rimCx, rimW)) {
+                        result = finish(true, t, "rolled in off the rim");
+                    } else if (throughNetUnseen(ball, t, rim, rimCx, rimW)) {
+                        result = finish(true, t, "dropped out of the net (not seen going in)");
+                    } else {
+                        result = finish(false, t, "came down without going through the ring");
+                    }
                     break;
                 }
                 // Rolled in and vanished into the net: last seen at ring height in the middle of the
@@ -183,6 +193,19 @@ public final class ShotDetector {
         double xAtBottom = a.x + f * (below.x - a.x);
         boolean droppedUnderMiddle = Math.abs(xAtBottom - rimCx) <= cfg.rollInZone * rimW;
         return atRingHeight && wasInMiddle && droppedUnderMiddle;
+    }
+
+    /**
+     * Did the ball go through the net without being seen? Last seen above the rim (so nothing was
+     * seen between the rim top and bottom), recently, and now first seen just under the net near
+     * the middle.
+     */
+    private boolean throughNetUnseen(TrackPoint below, double t, Detection rim, double rimCx, double rimW) {
+        TrackPoint a = lastSeenAboveBottom;
+        if (a == null || a.y >= rim.top || t - a.t > cfg.hiddenDropMaxSec) return false;
+        boolean underMiddle = Math.abs(below.x - rimCx) <= cfg.netExitZone * rimW;
+        boolean justUnderNet = below.y <= rim.bottom + cfg.netExitDepth * rimW;
+        return underMiddle && justUnderNet;
     }
 
     /** Back to the start (e.g. new session). */

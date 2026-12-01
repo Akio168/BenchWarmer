@@ -53,6 +53,7 @@ public class ReplayTest {
     /** One processed video frame: time and the boxes found in it. */
     static final class Frame {
         double t;
+        boolean moving;                         // phone recordings: camera moving (gyroscope)
         final List<Detection> balls = new ArrayList<>();
         final List<Detection> rims = new ArrayList<>();
     }
@@ -68,6 +69,10 @@ public class ReplayTest {
                 Frame f = frames.computeIfAbsent(frame, k -> new Frame());
                 f.t = Double.parseDouble(p[1]);
                 int cls = Integer.parseInt(p[2]);
+                if (cls < 0) {                 // phone recording: "this frame exists" marker row
+                    f.moving = p.length > 8 && p[8].trim().equals("1");
+                    continue;
+                }
                 float score = Float.parseFloat(p[3]);
                 Detection d = new Detection(cls, cls == 0 ? "ball" : "rim", score,
                         Float.parseFloat(p[4]), Float.parseFloat(p[5]), Float.parseFloat(p[6]), Float.parseFloat(p[7]));
@@ -87,7 +92,10 @@ public class ReplayTest {
         int step = 2, total = 0;
         double fps = 30;
         try (BufferedReader r = new BufferedReader(new FileReader(csv))) {
-            for (String part : r.readLine().split(",")) {
+            String header = r.readLine();
+            // Phone recordings (DetectionLog) have a marker row for EVERY frame, with real times.
+            if (header.contains("source=phone")) return new ArrayList<>(withBoxes.values());
+            for (String part : header.split(",")) {
                 String[] kv = part.replace("#", "").split("=");
                 if (kv.length != 2) continue;
                 if (kv[0].equals("step")) step = Integer.parseInt(kv[1]);
@@ -117,7 +125,7 @@ public class ReplayTest {
             if (!f.rims.isEmpty()) res.framesWithRim++;
             List<Detection> all = new ArrayList<>(f.balls);
             all.addAll(f.rims);
-            ShotEvent e = session.update(f.t, all);
+            ShotEvent e = session.update(f.t, all, f.moving);
             if (e != null) res.events.add(e);
         }
         return res;

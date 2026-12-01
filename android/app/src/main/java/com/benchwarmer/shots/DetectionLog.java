@@ -1,0 +1,83 @@
+package com.benchwarmer.shots;
+
+import com.benchwarmer.ml.Detection;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.Writer;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Session recorder: writes every frame's detections to a CSV so a real court session can be
+ * replayed on the PC (ReplayTest) through exactly the same ShotSession code.
+ *
+ * Format (same columns as the Colab replay CSVs from 05_video_detections, so ReplayTest reads both):
+ * <pre>
+ * #source=phone,width=640,height=480,model=yolo26n_320_ballrim_v1_int8.tflite
+ * frame,t,cls,score,x1,y1,x2,y2,moving
+ * 0,12.345,-1,0,0,0,0,0,0          ← one marker row per frame (so frames with no boxes exist too);
+ * 0,12.345,0,0.8123,301.2,...        last column = 1 while the camera was moving (gyroscope)
+ * 0,12.345,1,0.9012,...              ← cls 0 = ball, 1 = rim, 2 = person
+ * #shot,14.200,MAKE,dropped through the rim   ← what the app decided (lines starting with # are
+ * </pre>                                         ignored by the replay; handy to compare)
+ *
+ * Plain Java: the app gives it a file writer, tests give it a StringWriter. Not thread-safe
+ * (called from the camera analysis thread only).
+ */
+public final class DetectionLog implements Closeable {
+
+    /** Flush to disk every this many frames, so a crash loses at most a couple of seconds. */
+    static final int FLUSH_EVERY_FRAMES = 30;
+
+    private final Writer out;
+    private int frame;
+
+    /**
+     * @param out    where to write (the caller should wrap a file in a BufferedWriter)
+     * @param width  frame width in pixels (coordinates below are in this upright frame)
+     * @param height frame height in pixels
+     * @param model  detector file name, for the record
+     */
+    public DetectionLog(Writer out, int width, int height, String model) throws IOException {
+        this.out = out;
+        out.write(String.format(Locale.US, "#source=phone,width=%d,height=%d,model=%s\n", width, height, model));
+        out.write("frame,t,cls,score,x1,y1,x2,y2,moving\n");
+    }
+
+    /** Records one processed frame (call it for every frame, even when nothing was detected). */
+    public void frame(double t, List<Detection> detections, boolean cameraMoving) throws IOException {
+        String prefix = String.format(Locale.US, "%d,%.3f,", frame, t);
+        out.write(prefix + "-1,0,0,0,0,0," + (cameraMoving ? 1 : 0) + "\n");
+        for (Detection d : detections) {
+            int cls = classId(d.label);
+            if (cls < 0) continue;
+            out.write(prefix + String.format(Locale.US, "%d,%.4f,%.1f,%.1f,%.1f,%.1f\n",
+                    cls, d.score, d.left, d.top, d.right, d.bottom));
+        }
+        frame++;
+        if (frame % FLUSH_EVERY_FRAMES == 0) out.flush();
+    }
+
+    /** Records the app's verdict, as a comment line (the replay recomputes it, this is for comparing). */
+    public void shot(ShotEvent e) throws IOException {
+        out.write(String.format(Locale.US, "#shot,%.3f,%s,%s\n", e.resultTime, e.made ? "MAKE" : "MISS", e.reason));
+    }
+
+    public int frames() {
+        return frame;
+    }
+
+    @Override
+    public void close() throws IOException {
+        out.close();
+    }
+
+    /** Our class numbers: the same for every model, whatever order its labels are in. */
+    static int classId(String label) {
+        if ("ball".equals(label) || "sports ball".equals(label)) return 0;
+        if ("rim".equals(label)) return 1;
+        if ("person".equals(label)) return 2;
+        return -1;
+    }
+}
