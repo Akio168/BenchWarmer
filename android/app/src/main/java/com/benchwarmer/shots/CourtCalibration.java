@@ -45,7 +45,8 @@ public final class CourtCalibration {
     public static CourtCalibration create(CourtModel.Type type, int frameWidth, int frameHeight, double[][] taps) {
         if (taps.length != 4) throw new IllegalArgumentException("Tap all 4 corners.");
         for (double[] p : taps) {
-            if (p[0] < 0 || p[1] < 0 || p[0] > frameWidth || p[1] > frameHeight) {
+            // A little outside is fine: the taps are stored without the camera shake offset, which can push one slightly out.
+            if (p[0] < -0.2 * frameWidth || p[1] < -0.2 * frameHeight || p[0] > 1.2 * frameWidth || p[1] > 1.2 * frameHeight) {
                 throw new IllegalArgumentException("A tap is outside the picture.");
             }
         }

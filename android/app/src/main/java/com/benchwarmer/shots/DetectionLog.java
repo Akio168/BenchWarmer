@@ -75,6 +75,11 @@ public final class DetectionLog implements Closeable {
                 Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)));
     }
 
+    /** Records where on the court the shot with this attempt time was taken from (metres, basket at the origin). */
+    public void shotPosition(double attemptTime, double x, double y) throws IOException {
+        out.write(String.format(Locale.US, "#shotpos,%.3f,%.2f,%.2f\n", attemptTime, x, y));
+    }
+
     /**
      * Records the user's correction of the shot whose attempt started at {@code attemptTime}:
      * the true result (made / not made), or "not a shot" (the app counted something that wasn't an attempt).

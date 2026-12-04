@@ -30,6 +30,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The shot map (court picture with the shots) and the court calibration (tap the key corners on a frozen
+             picture). Both are opened from the shooting screen, in landscape like the rest of the app. -->
+        <activity
+            android:name=".ShotMapActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+        <activity
+            android:name=".CalibrationActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
     </application>
 
 </manifest>

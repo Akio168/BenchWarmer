@@ -32,6 +32,8 @@ import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.shots.CameraPosition;
+import com.benchwarmer.shots.CourtCalibration;
+import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.shots.SessionSummary;
 import com.benchwarmer.shots.ShotSession;
 import com.benchwarmer.ui.OverlayView;
@@ -73,6 +75,11 @@ public class MainActivity extends AppCompatActivity {
     private int analysisWidth = 640;
     private ShotSession.Snapshot lastShots;     // the newest score etc., for the summary (UI thread only)
     private boolean uiDemo;                     // look at the design with made-up numbers (adb extra "ui_demo")
+    private static final String PREF_COURT_TYPE = "court_type";
+    private static final String PREF_CALIBRATION = "court_calibration";
+    private CourtModel.Type courtType = CourtModel.Type.FIBA;
+    private CourtCalibration calibration;       // null until the user has calibrated (UI thread only)
+    private boolean waitingForSnapshot;         // "Calibrate court" was pressed; the next camera picture goes to the calibration screen
 
     /*
      * Android 6+ requires asking the user for camera permission at runtime.
@@ -85,6 +92,29 @@ public class MainActivity extends AppCompatActivity {
                     startCamera();
                 } else {
                     statusText.setText("Camera permission is needed.\nAllow it in Settings → Apps → BenchWarmer.");
+                }
+            });
+
+    /** The result of the court calibration screen: the four taps (picture pixels) and the court type. */
+    private final ActivityResultLauncher<Intent> calibrationLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
+                Intent d = r.getData();
+                double[] flat = d.getDoubleArrayExtra(CalibrationActivity.RESULT_TAPS);
+                if (flat == null || flat.length != 8) return;
+                double ox = d.getDoubleExtra(CalibrationActivity.EXTRA_OFFSET_X, 0), oy = d.getDoubleExtra(CalibrationActivity.EXTRA_OFFSET_Y, 0);
+                double[][] taps = new double[4][2];
+                for (int i = 0; i < 4; i++) {                       // store the taps in STEADY coordinates (camera shake removed)
+                    taps[i][0] = flat[2 * i] - ox;
+                    taps[i][1] = flat[2 * i + 1] - oy;
+                }
+                try {
+                    courtType = CourtModel.Type.fromName(d.getStringExtra(CalibrationActivity.EXTRA_COURT));
+                    setCalibration(CourtCalibration.create(courtType, d.getIntExtra(CalibrationActivity.EXTRA_FRAME_W, 640),
+                            d.getIntExtra(CalibrationActivity.EXTRA_FRAME_H, 480), taps));
+                    Toast.makeText(this, "Court calibrated", Toast.LENGTH_SHORT).show();
+                } catch (IllegalArgumentException e) {
+                    Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
 
@@ -112,6 +142,9 @@ public class MainActivity extends AppCompatActivity {
         pipeline = new VisionPipeline(this);
         uiDemo = getIntent() != null && getIntent().hasExtra("ui_demo");
         overlayView.setDemo(uiDemo);
+        if (getIntent() != null && getIntent().hasExtra("ui_demo_map")) {        // for looking at the shot map design
+            startActivity(new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_DEMO, true));
+        }
 
         // Where the phone stands + camera resolution (remembered between runs).
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -119,6 +152,16 @@ public class MainActivity extends AppCompatActivity {
         analysisWidth = prefs.getInt(PREF_WIDTH, 640);
         pipeline.setCameraPosition(cameraPosition);
         cameraSession.setAnalysisWidth(analysisWidth);
+        courtType = CourtModel.Type.fromName(prefs.getString(PREF_COURT_TYPE, null));
+        CourtCalibration saved = CourtCalibration.fromText(prefs.getString(PREF_CALIBRATION, null));
+        if (saved != null && saved.frameWidth == analysisWidth) {
+            calibration = saved;                                    // same tripod set-up assumed: picture size unchanged
+            pipeline.setCalibration(saved);
+        }
+        if (getIntent() != null && getIntent().hasExtra("ui_demo_calib")) {      // for trying the calibration screen
+            calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)
+                    .putExtra(CalibrationActivity.EXTRA_DEMO, true).putExtra(CalibrationActivity.EXTRA_COURT, courtType.name()));
+        }
         // "Fix last": the app got the last shot wrong. Tap = flip MAKE/MISS, long-press = not a shot.
         Button fixButton = findViewById(R.id.fixButton);
         fixButton.setOnClickListener(v -> pipeline.requestFlipLastShot());
@@ -160,7 +203,43 @@ public class MainActivity extends AppCompatActivity {
                 .setMessage(text)
                 .setPositiveButton("New session", (d, w) -> pipeline.resetSession())
                 .setNegativeButton("Keep shooting", null)
+                .setNeutralButton("Shot map", (d, w) -> showShotMap())
                 .show();
+    }
+
+    /** Opens the shot map with the located shots of this session. */
+    private void showShotMap() {
+        Intent i = new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_COURT, courtType.name())
+                .putExtra(ShotMapActivity.EXTRA_CALIBRATED, calibration != null).putExtra(ShotMapActivity.EXTRA_DEMO, uiDemo);
+        VisionPipeline.SpotArrays spots = pipeline.shotSpots();
+        i.putExtra(ShotMapActivity.EXTRA_XS, spots.xs).putExtra(ShotMapActivity.EXTRA_YS, spots.ys)
+                .putExtra(ShotMapActivity.EXTRA_MADE, spots.made).putExtra(ShotMapActivity.EXTRA_SHOTS_TOTAL, spots.shotsTotal);
+        startActivity(i);
+    }
+
+    /** Remembers the calibration (or forgets it with null) for the camera pipeline and for the next app start. */
+    private void setCalibration(CourtCalibration c) {
+        calibration = c;
+        pipeline.setCalibration(c);
+        SharedPreferences.Editor e = prefs.edit().putString(PREF_COURT_TYPE, courtType.name());
+        if (c == null) e.remove(PREF_CALIBRATION);
+        else e.putString(PREF_CALIBRATION, c.toText());
+        e.apply();
+    }
+
+    /** A calibration only fits ONE tripod set-up: drop it when the camera position or picture size changes. */
+    private void clearCalibration() {
+        if (calibration != null) {
+            setCalibration(null);
+            Toast.makeText(this, "Court calibration cleared (camera set-up changed)", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Asks for a frozen picture; when it arrives (next camera frame) the calibration screen opens. */
+    private void startCalibration() {
+        waitingForSnapshot = true;
+        pipeline.requestFrameSnapshot();
+        Toast.makeText(this, "Hold still - capturing the picture...", Toast.LENGTH_SHORT).show();
     }
 
     /** Camera position, picture size and the benchmark switches. Each button cycles to the next choice. */
@@ -170,7 +249,11 @@ public class MainActivity extends AppCompatActivity {
         Button res = content.findViewById(R.id.settingRes);
         Button det = content.findViewById(R.id.settingDetector);
         Button pose = content.findViewById(R.id.settingPose);
+        Button calib = content.findViewById(R.id.settingCalibrate);
+        Button court = content.findViewById(R.id.settingCourt);
         Runnable refresh = () -> {
+            calib.setText(calibration == null ? "Calibrate court (not done)" : "Calibrate court (done) - tap to redo");
+            court.setText("Court type: " + courtType.label());
             cam.setText("Camera position: " + cameraPosition.label());
             res.setText("Picture size: " + analysisWidth + " px wide");
             det.setText("Detector: " + pipeline.currentDetectorLabel());
@@ -181,6 +264,7 @@ public class MainActivity extends AppCompatActivity {
             cameraPosition = cameraPosition.next();
             prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
             pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
+            clearCalibration();
             refresh.run();
         });
         res.setOnClickListener(v -> {
@@ -188,6 +272,21 @@ public class MainActivity extends AppCompatActivity {
             prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
             cameraSession.setAnalysisWidth(analysisWidth);
             cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
+            clearCalibration();
+            refresh.run();
+        });
+        calib.setOnClickListener(v -> startCalibration());
+        court.setOnClickListener(v -> {
+            courtType = courtType.next();
+            if (calibration != null) {                              // same taps, other court lines
+                try {
+                    setCalibration(CourtCalibration.create(courtType, calibration.frameWidth, calibration.frameHeight, calibration.taps()));
+                } catch (IllegalArgumentException e) {
+                    setCalibration(null);
+                }
+            } else {
+                prefs.edit().putString(PREF_COURT_TYPE, courtType.name()).apply();
+            }
             refresh.run();
         });
         det.setOnClickListener(v -> {
@@ -267,6 +366,14 @@ public class MainActivity extends AppCompatActivity {
                 overlayView.setResult(result);
                 statusText.setText(hud);
                 lastShots = result.shots;
+                if (result.snapshotPath != null && waitingForSnapshot) {
+                    waitingForSnapshot = false;
+                    calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)
+                            .putExtra(CalibrationActivity.EXTRA_IMAGE, result.snapshotPath)
+                            .putExtra(CalibrationActivity.EXTRA_COURT, courtType.name())
+                            .putExtra(CalibrationActivity.EXTRA_OFFSET_X, result.snapshotOffsetX)
+                            .putExtra(CalibrationActivity.EXTRA_OFFSET_Y, result.snapshotOffsetY));
+                }
                 if (result.userEdit != null) {
                     Toast.makeText(this, result.userEdit, Toast.LENGTH_SHORT).show();
                 }

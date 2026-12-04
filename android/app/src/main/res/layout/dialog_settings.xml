@@ -61,5 +61,30 @@
             android:layout_marginBottom="8dp"
             android:text="Body skeleton; off saves heat."
             android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/settingCalibrate"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Tap the key corners on a frozen picture. Needed for the shot map. Lost when the camera position or picture size changes."
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/settingCourt"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="The lines on your court: rectangular key (FIBA since 2010), trapezoid key (older courts) or NBA / US."
+            android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
