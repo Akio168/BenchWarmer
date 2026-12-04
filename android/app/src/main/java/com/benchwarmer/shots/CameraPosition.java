@@ -7,7 +7,11 @@ package com.benchwarmer.shots;
  * An "enum" is a fixed list of allowed values - here exactly three.
  */
 public enum CameraPosition {
-    /** Behind the basket line / a bit to the side (about 30-45 degrees): the angle the rules were tuned on. */
+    /**
+     * On the court BEHIND the shooter, 30-50 degrees to the side of the line from the basket to mid-court,
+     * about 7-11 m from the basket, looking at the shooter and the hoop: the angle the rules were tuned on
+     * (the 2026-11-30 session). NOT behind the baseline.
+     */
     BEHIND("behind", "behind-side"),
     /** On the sideline, looking across the court at the shooter and the rim. */
     SIDELINE("sideline", "sideline"),

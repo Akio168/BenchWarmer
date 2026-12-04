@@ -49,33 +49,70 @@ height (rim near the top, like the real sessions). Frame times are uneven (≈ 1
 ## Assumptions (all in `NoiseProfile` unless noted)
 Guesses, not measurements: ball detection probability vs size (50 % at 4 px of the 320 input, max 0.95),
 motion blur, 85 % hidden inside the net, 95 % hidden behind the shooter's body, rim found in 92 % of
-frames, false balls (3 % of frames random; **a fixed false ball in 25 % of sessions, detected in 90 % of frames**),
+frames, false balls (random: 3 % of frames; fixed: OFF by default, a stress scenario puts one that never moves, detected in 90 % of frames, into every session),
 ball box 1.3× the true ball. Physics simplifications: no spin, rigid ring, the net is a drag zone, random
 bounce restitution, no stanchion, the ball disappears after the flight (no bouncing on the floor), no
 camera shake, no people other than the shooter, no person-box output.
 
-## First results (2026-12-05; 4 sessions × 30 shots per placement, current rules)
-With the default noise profile the app notices only 43–71 % of the attempts. **Almost all of that comes from
-the fixed false ball:** with `staticFalseBallSessionProb = 0` the app finds 88–92 % at every placement.
-Mechanism: `BallTracker` keeps following a detection that never moves, so a real ball can't start a new
-track. Real-world analogue: a second ball lying on the court. **Not seen in the 2026-11-30 session as far as we
-checked – verify on real recordings before acting.**
+## Results (2026-12-05; 20 sessions x 60 shots = 1,200 shots per placement, current rules, 95 % margin of error about +-2 %)
+Three scenarios (the report prints all three):
 
-Without the fixed false ball:
+**1. Clean - no false balls (the fair comparison between placements)**
 
-| placement | attempts found | verdict right (of found) | right (of all shots) | false attempts |
-|---|---|---|---|---|
-| behind | 92 % | 86 % | 79 % | 21 / 120 |
-| sideline | 88 % | 89 % | 78 % | 18 / 120 |
-| center | 92 % | 91 % | 83 % | 18 / 120 |
+| placement | attempts found | verdict right (of found) | right (of ALL shots) | make->miss | miss->make |
+|---|---|---|---|---|---|
+| behind | 97 % | 91 % | 88 % | 25 | 76 |
+| sideline | 95 % | 91 % | 86 % | 23 | 83 |
+| center | 95 % | 91 % | 86 % | 49 | 51 |
 
-* Close shots (< 3 m) are found far less often (67–76 %) than 3–6 m or > 6 m shots (94–100 %).
-* **All** false attempts happen within 8 s after a real shot: one shot counted twice (probably after a rim
-  bounce lifts the ball above the rim again). Not seen in the real session either – check.
-* The verdict accuracy of the shots that were found is similar at all three placements in the simulation.
-  That does NOT mean the angles are equally easy: the simulation doesn't contain everything that makes
-  sideline/center hard (e.g. real detector failures on a 5-pixel ball).
-* make→miss and miss→make errors are both ≈ 3–8 per 120 shots.
+(error counts are per 1,200 shots) Close shots (< 3 m) are found much less often (behind 86 %, sideline 78 %,
+center 77 %) than 3-6 m or > 6 m shots (99-100 %). **The three placements differ little in the simulation.**
+That does NOT mean the angles are equally easy: the simulation does not contain what makes sideline/center
+hard in real life (a real detector on a 5-pixel ball, other people, clutter). It shows where the RULES themselves break.
+
+**2. Random false balls: 3 % of frames get a random ball-like box (an assumed rate)**
+Attempts found 93 / 92 / 93 %, right of all 84 / 81 / 83 %, and **12-16 % extra "attempts"** (194 / 147 / 197 per
+1,200 shots) that never happened. With the false balls switched off the extra attempts drop to **exactly 0**, so
+that is their cause: a false ball seen for one frame above the rim starts an "attempt" that then ends as a MISS
+("timeout" / "came down without going through the ring"). The rules require no persistence (the ball seen
+moving for a few frames). Whether the real detector produces false balls at this rate is unknown.
+
+**3. Stress: scenario 2 plus a fixed false ball (never moves) in EVERY session**
+Attempts found: **2 %** at every placement. Traced frame by frame: the ball track stays on the fixed detection
+(measured in every frame) and the real ball, even at confidence 0.97, lies outside the track's search window
+and is never picked up. Real-world analogue: a second ball lying still on the court. **Not seen in the
+2026-11-30 session as far as we checked.**
+
+### What is established and what is not
+* Established by ablation or trace: the fixed-false-ball capture (3); the extra attempts come from random false balls (2).
+* **Not investigated yet:** why close shots are found less often; why 5-7 % of misses are called makes at
+  behind/sideline (my guess: depth ambiguity, a ball that drops in front of the net looks like it goes through).
+* **Retracted:** an earlier version of this document claimed that "about 15 % of shots are counted twice, probably after a rim
+  bounce". That came from a flawed measure (shots are only 5-8 s apart, so every event is "near a shot").
+  Properly classified, only 15 of 194 extra events at `behind` are a second event for a shot that already had one.
+* No rule was changed because of these results. Candidate fixes to TEST on the simulator before touching the app:
+  a persistence requirement for starting an attempt; re-seeding the tracker when a much more confident
+  detection keeps appearing outside the gate of a track that has not moved.
+
+## Limits of the evaluator on REAL sessions
+For a real recording the truth list is built from the app's own `#shot` lines (plus the user's `#label` fixes).
+The replay produces those same events, so "attempts found" is always 100 % and a shot the app never noticed
+CANNOT appear. Missed attempts on real sessions need the user's own total count (e.g. in
+`replay_ground_truth.csv`). False attempts show up only if the user marks them with a long-press on "Fix last".
+
+## Where to put the phone (the same meaning as the simulator's placements)
+* `behind`: ON THE COURT, behind the shooter, 30-50 degrees to the side of the line from the basket to mid-court,
+  about 7-11 m from the basket, looking at the shooter and the hoop (the 2026-11-30 session). NOT behind the baseline.
+* `sideline`: on the sideline, about 6.5-8.5 m to the side of the basket's line, looking across the court.
+* `center`: at half court on the centre line, about 12 m from the basket, looking towards the shooter and the hoop; use `Res 1280`.
+Tripod height 1.0-1.8 m, landscape, rim in the upper part of the picture.
+
+## Suggested checks for the next real court session (each tests one finding)
+* Leave a second ball lying still in view for a few shots (the fixed-false-ball finding).
+* Take some layups / shots from under 3 m (the close-shot finding).
+* Long-press "Fix last" on every "shot" that was not a real attempt, and note any shot counted twice.
+* Keep your own total count of shots and makes.
+Keep the rules unchanged until those come back.
 
 ## How to run
 ```
