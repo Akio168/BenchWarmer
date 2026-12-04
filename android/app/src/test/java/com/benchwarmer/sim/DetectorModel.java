@@ -17,11 +17,18 @@ public final class DetectorModel {
     private final NoiseProfile np;
     private final Random rnd;
     private final double[] staticFalse;     // {u, v, size} of a fixed false "ball" for this session, or null
+    private final Random personRnd;         // person detections use their OWN random numbers, so adding them
+                                            // doesn't change anything else in a simulated session
 
     DetectorModel(CameraModel cam, NoiseProfile np, Random rnd) {
+        this(cam, np, rnd, new Random(12345));
+    }
+
+    DetectorModel(CameraModel cam, NoiseProfile np, Random rnd, Random personRnd) {
         this.cam = cam;
         this.np = np;
         this.rnd = rnd;
+        this.personRnd = personRnd;
         staticFalse = rnd.nextDouble() < np.staticFalseBallSessionProb
                 ? new double[]{cam.width * (0.05 + 0.9 * rnd.nextDouble()), cam.height * (0.4 + 0.5 * rnd.nextDouble()),
                 cam.width * 0.02}
@@ -65,6 +72,31 @@ public final class DetectorModel {
         }
         if (staticFalse != null && rnd.nextDouble() < 0.9) {
             out.add(box(staticFalse[0], staticFalse[1], staticFalse[2], clamp(0.45 + 0.05 * rnd.nextGaussian(), 0.36, 0.6)));
+        }
+        return out;
+    }
+
+    /**
+     * "person" detections for the shooter and for bystanders standing on the court. A person is found in about
+     * 90 % of frames (less when small), with a little jitter on the box edges. (Assumed numbers, like the rest.)
+     */
+    List<Detection> persons(V3 shooter, List<V3> bystanders) {
+        List<Detection> out = new ArrayList<>();
+        List<V3> all = new ArrayList<>();
+        if (shooter != null) all.add(shooter);
+        all.addAll(bystanders);
+        for (V3 p : all) {
+            double[] b = cam.personBox(p);
+            if (b == null) continue;
+            double cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+            if (cx < 0 || cx > cam.width || cy < 0 || cy > cam.height) continue;
+            double h320 = (b[3] - b[1]) * 320.0 / cam.width;
+            double prob = 0.92 / (1 + Math.exp(-(h320 - 14) / 4));
+            if (personRnd.nextDouble() >= prob) continue;
+            double w = b[2] - b[0], h = b[3] - b[1], n = 0.03;
+            out.add(new Detection(2, "person", (float) clamp(0.7 + 0.12 * personRnd.nextGaussian(), 0.4, 0.97),
+                    (float) (b[0] + n * w * personRnd.nextGaussian()), (float) (b[1] + n * h * personRnd.nextGaussian()),
+                    (float) (b[2] + n * w * personRnd.nextGaussian()), (float) (b[3] + n * h * personRnd.nextGaussian())));
         }
         return out;
     }
