@@ -2,12 +2,14 @@ package com.benchwarmer.camera;
 
 import android.content.Context;
 import android.util.Log;
+import android.util.Size;
 
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.Preview;
 import androidx.camera.core.resolutionselector.AspectRatioStrategy;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
@@ -36,9 +38,18 @@ public class CameraSession {
     // A single background thread. Frames are processed one at a time, in order.
     private final ExecutorService analysisExecutor = Executors.newSingleThreadExecutor();
 
+    // Width (in pixels) of the frames given to our code; the height follows from the 4:3 shape.
+    // 640 is fast. 1280 shows far-away things (the rim from half court) with 4x the pixels but
+    // costs more time and heat. Takes effect the next time start() is called.
+    private volatile int analysisWidth = 640;
+
     public CameraSession(Context context) {
         // Keep the application context, not the Activity, to avoid holding on to a closed screen.
         this.context = context.getApplicationContext();
+    }
+
+    public void setAnalysisWidth(int widthPx) {
+        analysisWidth = widthPx;
     }
 
     /**
@@ -72,8 +83,16 @@ public class CameraSession {
                 // of falling further and further behind.
                 // OUTPUT_IMAGE_FORMAT_RGBA_8888: CameraX converts the camera's native YUV frames
                 // to RGBA for us, so image.toBitmap() is cheap and simple.
+                // The analysis stream asks for a specific size; if the camera can't do exactly that,
+                // it takes the closest smaller one, then the closest bigger one.
+                int w = analysisWidth;
+                ResolutionSelector analysisSelector = new ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(new ResolutionStrategy(new Size(w, w * 3 / 4),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                        .build();
                 ImageAnalysis analysis = new ImageAnalysis.Builder()
-                        .setResolutionSelector(fourByThree)
+                        .setResolutionSelector(analysisSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .build();

@@ -14,13 +14,16 @@ import java.util.Locale;
  *
  * Format (same columns as the Colab replay CSVs from 05_video_detections, so ReplayTest reads both):
  * <pre>
- * #source=phone,width=640,height=480,model=yolo26n_320_ballrim_v1_int8.tflite
+ * #source=phone,width=640,height=480,model=yolo26n_320_ballrim_v1_int8.tflite,camera=behind
  * frame,t,cls,score,x1,y1,x2,y2,moving
  * 0,12.345,-1,0,0,0,0,0,0          ← one marker row per frame (so frames with no boxes exist too);
  * 0,12.345,0,0.8123,301.2,...        last column = 1 while the camera was moving (gyroscope)
  * 0,12.345,1,0.9012,...              ← cls 0 = ball, 1 = rim, 2 = person
- * #shot,14.200,MAKE,dropped through the rim   ← what the app decided (lines starting with # are
- * </pre>                                         ignored by the replay; handy to compare)
+ * #shot,13.500,14.200,MAKE,dropped through the rim   ← what the app decided: attempt time, result time,
+ * #label,13.500,MISS                                    verdict, reason. The user's correction of the
+ * </pre>                                                shot with that attempt time (the LAST #label for an
+ *                                                       attempt time wins). Values: MAKE, MISS, NOSHOT.
+ * Lines starting with # are ignored by the replay's detection reader.
  *
  * Plain Java: the app gives it a file writer, tests give it a StringWriter. Not thread-safe
  * (called from the camera analysis thread only).
@@ -40,8 +43,14 @@ public final class DetectionLog implements Closeable {
      * @param model  detector file name, for the record
      */
     public DetectionLog(Writer out, int width, int height, String model) throws IOException {
+        this(out, width, height, model, "unknown");
+    }
+
+    /** @param camera where the phone stands: a {@link CameraPosition#tag()} (or "unknown") */
+    public DetectionLog(Writer out, int width, int height, String model, String camera) throws IOException {
         this.out = out;
-        out.write(String.format(Locale.US, "#source=phone,width=%d,height=%d,model=%s\n", width, height, model));
+        out.write(String.format(Locale.US, "#source=phone,width=%d,height=%d,model=%s,camera=%s\n",
+                width, height, model, camera));
         out.write("frame,t,cls,score,x1,y1,x2,y2,moving\n");
     }
 
@@ -61,8 +70,21 @@ public final class DetectionLog implements Closeable {
 
     /** Records the app's verdict, as a comment line (the replay recomputes it, this is for comparing). */
     public void shot(ShotEvent e) throws IOException {
-        out.write(String.format(Locale.US, "#shot,%.3f,%s,%s\n", e.resultTime, e.made ? "MAKE" : "MISS", e.reason));
+        out.write(String.format(Locale.US, "#shot,%.3f,%.3f,%s,%s\n",
+                e.attemptTime, e.resultTime, e.made ? "MAKE" : "MISS", e.reason));
     }
+
+    /**
+     * Records the user's correction of the shot whose attempt started at {@code attemptTime}:
+     * the true result (made / not made), or "not a shot" (the app counted something that wasn't an attempt).
+     */
+    public void label(double attemptTime, Label label) throws IOException {
+        out.write(String.format(Locale.US, "#label,%.3f,%s\n", attemptTime, label.name()));
+        out.flush();                       // corrections are rare and precious: write them out right away
+    }
+
+    /** The user's answer for one shot. */
+    public enum Label { MAKE, MISS, NOSHOT }
 
     public int frames() {
         return frame;

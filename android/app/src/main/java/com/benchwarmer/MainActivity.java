@@ -2,13 +2,16 @@ package com.benchwarmer;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.util.Log;
+import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -26,6 +29,7 @@ import com.benchwarmer.camera.FpsCounter;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.ml.VisionPipeline;
+import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.ui.OverlayView;
 
 /**
@@ -51,6 +55,17 @@ public class MainActivity extends AppCompatActivity {
     private long hudFrames = 0; // only touched on the analysis thread
     // Written on the UI thread (tap), read on the analysis thread → "volatile" so the change is seen.
     private volatile boolean showDetails = false;
+
+    // Settings that should survive closing the app (SharedPreferences = a tiny key/value file).
+    private static final String PREFS = "benchwarmer";
+    private static final String PREF_CAMERA = "camera_position";
+    private static final String PREF_WIDTH = "analysis_width";
+    /** Camera resolutions the Res button cycles through (frame width in pixels). */
+    private static final int[] ANALYSIS_WIDTHS = {640, 1280};
+    private SharedPreferences prefs;
+    private CameraPosition cameraPosition = CameraPosition.BEHIND;
+    private int analysisWidth = 640;
+    private Button cameraButton, resButton;
 
     /*
      * Android 6+ requires asking the user for camera permission at runtime.
@@ -91,6 +106,38 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.detectorButton).setOnClickListener(v -> pipeline.cycleDetector());
         findViewById(R.id.poseButton).setOnClickListener(v -> pipeline.cyclePose());
         findViewById(R.id.resetButton).setOnClickListener(v -> pipeline.resetSession());
+
+        // Where the phone stands + camera resolution (remembered between runs).
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        cameraPosition = CameraPosition.fromTag(prefs.getString(PREF_CAMERA, null));
+        analysisWidth = prefs.getInt(PREF_WIDTH, 640);
+        pipeline.setCameraPosition(cameraPosition);
+        cameraSession.setAnalysisWidth(analysisWidth);
+        cameraButton = findViewById(R.id.cameraButton);
+        resButton = findViewById(R.id.resButton);
+        updateSettingButtons();
+        cameraButton.setOnClickListener(v -> {
+            cameraPosition = cameraPosition.next();
+            prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
+            pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
+            updateSettingButtons();
+            Toast.makeText(this, "Camera: " + cameraPosition.label() + " - new session", Toast.LENGTH_SHORT).show();
+        });
+        resButton.setOnClickListener(v -> {
+            analysisWidth = ANALYSIS_WIDTHS[(indexOf(ANALYSIS_WIDTHS, analysisWidth) + 1) % ANALYSIS_WIDTHS.length];
+            prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
+            cameraSession.setAnalysisWidth(analysisWidth);
+            cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
+            updateSettingButtons();
+            Toast.makeText(this, "Resolution " + analysisWidth + " px wide - new session", Toast.LENGTH_SHORT).show();
+        });
+        // "Fix last": the app got the last shot wrong. Tap = flip MAKE/MISS, long-press = not a shot.
+        Button fixButton = findViewById(R.id.fixButton);
+        fixButton.setOnClickListener(v -> pipeline.requestFlipLastShot());
+        fixButton.setOnLongClickListener(v -> {
+            pipeline.requestDiscardLastShot();
+            return true;            // true = "I handled the long press" (no normal click afterwards)
+        });
         // Tap the info box to switch between the short line and the full benchmark details.
         statusText.setOnClickListener(v -> showDetails = !showDetails);
         Log.i("Bench", pipeline.describeOptions());
@@ -102,6 +149,16 @@ public class MainActivity extends AppCompatActivity {
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
         }
+    }
+
+    private void updateSettingButtons() {
+        cameraButton.setText("Cam: " + cameraPosition.tag());
+        resButton.setText("Res " + analysisWidth);
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
+        return 0;
     }
 
     /**
@@ -160,6 +217,9 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 overlayView.setResult(result);
                 statusText.setText(hud);
+                if (result.userEdit != null) {
+                    Toast.makeText(this, result.userEdit, Toast.LENGTH_SHORT).show();
+                }
             });
         } catch (RuntimeException e) {
             // Log instead of crashing the whole app if one frame goes wrong.
