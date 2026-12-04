@@ -39,9 +39,14 @@ public final class NoiseProfile {
     public double ballPosNoiseRel = 0.06;
     public double ballPosNoisePx640 = 1.0;
 
-    /** Random false "balls" (a lamp, a head): per frame, and a fixed one in a fraction of sessions. */
+    /**
+     * Random false "balls" (a lamp, a head): per frame. Default OFF for a fixed one (a ball lying still,
+     * detected in 90 % of frames): whether a placement's few sessions happened to draw one would
+     * otherwise decide the comparison between placements. It is run as a separate stress scenario
+     * (SimRulesReportTest sets this to 1.0).
+     */
     public double falseBallPerFrame = 0.03;
-    public double staticFalseBallSessionProb = 0.25;
+    public double staticFalseBallSessionProb = 0.0;
 
     /** The app ignores detections below this confidence. */
     public double minScore = 0.35;
