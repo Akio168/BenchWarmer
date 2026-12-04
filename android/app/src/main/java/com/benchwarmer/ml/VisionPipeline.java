@@ -323,6 +323,7 @@ public final class VisionPipeline implements AutoCloseable {
         if (newSession) {
             if (uprightW != sessionFrameW) shotSession.setFrameWidth(uprightW);   // tracker settings are in 640-px units
             shotSession.reset();
+            shotSession.setCameraPosition(camera);   // the make/miss model uses it as an input
             closeRecorder();                        // the next frame starts a new file
             sessionCamera = camera;
             sessionFrameW = uprightW;

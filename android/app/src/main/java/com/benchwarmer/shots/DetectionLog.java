@@ -70,8 +70,9 @@ public final class DetectionLog implements Closeable {
 
     /** Records the app's verdict, as a comment line (the replay recomputes it, this is for comparing). */
     public void shot(ShotEvent e) throws IOException {
-        out.write(String.format(Locale.US, "#shot,%.3f,%.3f,%s,%s\n",
-                e.attemptTime, e.resultTime, e.made ? "MAKE" : "MISS", e.reason));
+        out.write(String.format(Locale.US, "#shot,%.3f,%.3f,%s,%s%s\n",
+                e.attemptTime, e.resultTime, e.made ? "MAKE" : "MISS", e.reason,
+                Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)));
     }
 
     /**

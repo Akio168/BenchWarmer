@@ -64,7 +64,14 @@ public final class ShotSession {
     }
 
     private final RimTracker rimTracker = new RimTracker();
+    private final ShotConfig shotCfg;
     private final BallTracker.Config baseBallConfig;                // settings for 640-px-wide frames
+    // Recent ball positions (steady coordinates): the make/miss model looks at the ones of each attempt.
+    private final Deque<TrackPoint> history = new ArrayDeque<>();
+    private static final double HISTORY_SECONDS = 8.0;
+    private MakeMissModel model = MakeMissModel.loadDefault();      // null = no trained model yet
+    private int cameraIndex = -1;                                   // CameraPosition.ordinal(), -1 = unknown
+    private double[] lastFeatures;                                  // features of the most recent shot
     private BallTracker ballTracker;                                // swapped by setFrameWidth()
     private final ShotDetector detector;
     private final ShotStats stats = new ShotStats();
@@ -85,6 +92,7 @@ public final class ShotSession {
     /** @param ballCfg ball tracker settings, written for 640-px-wide frames (scaled by setFrameWidth) */
     public ShotSession(ShotConfig cfg, BallTracker.Config ballCfg) {
         this.detector = new ShotDetector(cfg);
+        this.shotCfg = cfg;
         this.baseBallConfig = ballCfg;
         this.ballTracker = new BallTracker(ballCfg);
     }
@@ -130,6 +138,10 @@ public final class ShotSession {
                     (float) (d.top - oy), (float) (d.right - ox), (float) (d.bottom - oy)));
         }
         ball = ballTracker.update(t, steadyBalls);
+        if (ball != null) {
+            history.addLast(ball);
+            while (!history.isEmpty() && history.getFirst().t < t - HISTORY_SECONDS) history.removeFirst();
+        }
         if (ball == null) {
             trail.clear();
         } else {
@@ -142,6 +154,7 @@ public final class ShotSession {
         }
         ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
         if (e != null) {
+            e = withModelOpinion(e);
             stats.add(e);
             lastShot = e;
         }
@@ -183,7 +196,7 @@ public final class ShotSession {
         if (lastShot == null) return null;
         ShotEvent old = lastShot;
         stats.undo(old);
-        lastShot = new ShotEvent(!old.made, old.attemptTime, old.resultTime, "corrected by user");
+        lastShot = new ShotEvent(!old.made, old.attemptTime, old.resultTime, "corrected by user", old.modelMakeProbability);
         stats.add(lastShot);
         return lastShot;
     }
@@ -202,6 +215,37 @@ public final class ShotSession {
         return old;
     }
 
+    /**
+     * Computes the make/miss features of a finished attempt and, if a model is loaded, attaches its
+     * probability to the event. The model does not change the verdict (it runs in the background).
+     */
+    private ShotEvent withModelOpinion(ShotEvent e) {
+        lastFeatures = null;
+        Detection rim = rimTracker.isLocked() ? rimTracker.referenceRim() : null;
+        if (rim == null) return e;
+        List<TrackPoint> window = new ArrayList<>();
+        for (TrackPoint p : history) {
+            if (p.t >= e.attemptTime - 0.4 && p.t <= e.resultTime + 1e-6) window.add(p);
+        }
+        lastFeatures = ShotFeatures.compute(window, rim, shotCfg.rimLineFraction, e, cameraIndex);
+        return model == null ? e : e.withModelProbability(model.predict(lastFeatures));
+    }
+
+    /** The features of the most recent shot (for exporting training data), or null. */
+    public double[] lastFeatures() {
+        return lastFeatures;
+    }
+
+    /** Where the phone stands (the model uses it as an input). */
+    public void setCameraPosition(CameraPosition position) {
+        cameraIndex = position == null ? -1 : position.ordinal();
+    }
+
+    /** Replaces (or, with null, switches off) the make/miss model. Mostly for tests and comparisons. */
+    public void setModel(MakeMissModel m) {
+        model = m;
+    }
+
     /** Starts a new session: score back to 0/0, rim and ball forgotten. */
     public void reset() {
         rimTracker.reset();
@@ -209,6 +253,7 @@ public final class ShotSession {
         detector.reset();
         stats.reset();
         trail.clear();
+        history.clear();
         ball = null;
         lastShot = null;
         paused = false;

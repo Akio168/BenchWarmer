@@ -42,6 +42,7 @@ public class ReplayTest {
     static final class Result {
         final String name;
         final List<ShotEvent> events = new ArrayList<>();
+        final List<double[]> features = new ArrayList<>();       // make/miss features of each event (same order)
         int frames, framesWithBall, framesWithRim;
         String camera;                           // camera position tag of a phone recording, else null
 
@@ -144,6 +145,9 @@ public class ReplayTest {
             String width = headerValue(csv, "width");
             if (width != null) session.setFrameWidth(Integer.parseInt(width));
             res.camera = headerValue(csv, "camera");
+            for (CameraPosition cp : CameraPosition.values()) {
+                if (cp.tag().equals(res.camera)) session.setCameraPosition(cp);
+            }
         }
         for (Frame f : allProcessedFrames(csv, readDetections(csv))) {
             res.frames++;
@@ -152,7 +156,10 @@ public class ReplayTest {
             List<Detection> all = new ArrayList<>(f.balls);
             all.addAll(f.rims);
             ShotEvent e = session.update(f.t, all, f.moving);
-            if (e != null) res.events.add(e);
+            if (e != null) {
+                res.events.add(e);
+                res.features.add(session.lastFeatures());
+            }
         }
         return res;
     }
