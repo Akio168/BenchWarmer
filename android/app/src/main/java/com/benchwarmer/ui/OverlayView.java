@@ -50,6 +50,11 @@ public class OverlayView extends View {
     private static final double FLASH_SECONDS = 1.5;
 
     private VisionPipeline.FrameResult result; // only touched on the UI thread
+    private boolean demo;                       // draw a made-up score card (for looking at the design)
+    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cardBigPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cardSmallPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     // The constructor with AttributeSet is what Android calls when the view comes from XML.
     public OverlayView(Context context, AttributeSet attrs) {
@@ -93,10 +98,25 @@ public class OverlayView extends View {
         scorePaint.setTextAlign(Paint.Align.RIGHT);
         scorePaint.setShadowLayer(4 * dp, 0, 0, Color.BLACK);   // readable on any background
 
+        cardPaint.setColor(Color.argb(170, 0, 0, 0));
+        cardBigPaint.setColor(Color.WHITE);
+        cardBigPaint.setTextSize(36 * dp);
+        cardBigPaint.setFakeBoldText(true);
+        cardBigPaint.setTextAlign(Paint.Align.CENTER);
+        cardSmallPaint.setColor(Color.argb(230, 255, 255, 255));
+        cardSmallPaint.setTextSize(17 * dp);
+        cardSmallPaint.setTextAlign(Paint.Align.CENTER);
+
         flashPaint.setTextSize(64 * dp);
         flashPaint.setFakeBoldText(true);
         flashPaint.setTextAlign(Paint.Align.CENTER);
         flashPaint.setShadowLayer(6 * dp, 0, 0, Color.BLACK);
+    }
+
+    /** Shows a made-up score card even before any shot, to look at the design. */
+    public void setDemo(boolean demo) {
+        this.demo = demo;
+        invalidate();
     }
 
     /** Must be called on the UI thread. Triggers a redraw. */
@@ -150,6 +170,39 @@ public class OverlayView extends View {
         }
     }
 
+    /**
+     * The score card in the top-right corner: makes / attempts big, the percentage, "n in a row" from 3 makes,
+     * and one dot per recent shot (green = make, red = miss, newest on the right).
+     */
+    private void drawScoreCard(Canvas canvas, ShotSession.Snapshot s) {
+        String main = s.makes + " / " + s.attempts;
+        String sub = s.attempts == 0 ? "no shots yet" : String.format(Locale.US, "%.0f%%", s.percent);
+        if (s.streak >= 3) sub += String.format(Locale.US, "  ·  %d in a row", s.streak);
+        int n = s.recent.length;
+        float step = 14 * dp, radius = 5 * dp;
+        float dotsWidth = n == 0 ? 0 : (n - 1) * step + 2 * radius * 1.3f;
+
+        // The card is as wide as its widest line (plus a margin), so big numbers never get cut off.
+        float pad = 18 * dp;
+        float width = Math.max(150 * dp, Math.max(cardBigPaint.measureText(main),
+                Math.max(cardSmallPaint.measureText(sub), dotsWidth)) + 2 * pad);
+        float height = 118 * dp, margin = 12 * dp;
+        float right = getWidth() - margin, left = right - width, top = margin, bottom = top + height;
+        canvas.drawRoundRect(left, top, right, bottom, 16 * dp, 16 * dp, cardPaint);
+        float cx = (left + right) / 2f;
+
+        canvas.drawText(main, cx, top + 44 * dp, cardBigPaint);
+        cardSmallPaint.setColor(s.streak >= 3 ? Color.rgb(255, 214, 80) : Color.argb(230, 255, 255, 255));
+        canvas.drawText(sub, cx, top + 72 * dp, cardSmallPaint);
+
+        // One dot per recent shot, centred (green = make, red = miss, newest on the right and a bit bigger).
+        float x = cx - (n - 1) * step / 2f, y = top + 95 * dp;
+        for (int i = 0; i < n; i++, x += step) {
+            dotPaint.setColor(s.recent[i] ? Color.rgb(60, 220, 90) : Color.rgb(240, 70, 60));
+            canvas.drawCircle(x, y, i == n - 1 ? radius * 1.3f : radius, dotPaint);
+        }
+    }
+
     private void drawShots(Canvas canvas, ShotSession.Snapshot s, float scale, float offsetX, float offsetY) {
         // Locked rim: thick yellow box. (Not yet locked: nothing - the raw detection box shows it.)
         if (s.rim != null && s.rimLocked) {
@@ -171,9 +224,7 @@ public class OverlayView extends View {
                     6 * dp, ballDotPaint);
         }
 
-        // Score, top-right: "3 / 5   60%"
-        String score = String.format(Locale.US, "%d / %d   %.0f%%", s.makes, s.attempts, s.percent);
-        canvas.drawText(score, getWidth() - 16 * dp, 44 * dp, scorePaint);
+        drawScoreCard(canvas, demo ? ShotSession.demo() : s);
 
         // Camera moving too much: say so, counting is paused (ShotSession drops the shot in progress).
         if (s.paused) {

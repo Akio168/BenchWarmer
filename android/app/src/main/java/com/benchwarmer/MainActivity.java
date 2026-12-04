@@ -9,6 +9,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.util.Log;
+import android.view.LayoutInflater;
+import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,7 +32,10 @@ import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.shots.CameraPosition;
+import com.benchwarmer.shots.SessionSummary;
+import com.benchwarmer.shots.ShotSession;
 import com.benchwarmer.ui.OverlayView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 /**
  * Main screen (landscape): camera preview + live shot tracker (score, MAKE!/MISS, ball trail,
@@ -62,10 +67,12 @@ public class MainActivity extends AppCompatActivity {
     private static final String PREF_WIDTH = "analysis_width";
     /** Camera resolutions the Res button cycles through (frame width in pixels). */
     private static final int[] ANALYSIS_WIDTHS = {640, 1280};
+    private static final String PREF_HINT_FIX = "hint_fix_shown";
     private SharedPreferences prefs;
     private CameraPosition cameraPosition = CameraPosition.BEHIND;
     private int analysisWidth = 640;
-    private Button cameraButton, resButton;
+    private ShotSession.Snapshot lastShots;     // the newest score etc., for the summary (UI thread only)
+    private boolean uiDemo;                     // look at the design with made-up numbers (adb extra "ui_demo")
 
     /*
      * Android 6+ requires asking the user for camera permission at runtime.
@@ -103,9 +110,8 @@ public class MainActivity extends AppCompatActivity {
 
         // The pipeline object is cheap to create; the models load lazily on the first frame.
         pipeline = new VisionPipeline(this);
-        findViewById(R.id.detectorButton).setOnClickListener(v -> pipeline.cycleDetector());
-        findViewById(R.id.poseButton).setOnClickListener(v -> pipeline.cyclePose());
-        findViewById(R.id.resetButton).setOnClickListener(v -> pipeline.resetSession());
+        uiDemo = getIntent() != null && getIntent().hasExtra("ui_demo");
+        overlayView.setDemo(uiDemo);
 
         // Where the phone stands + camera resolution (remembered between runs).
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -113,24 +119,6 @@ public class MainActivity extends AppCompatActivity {
         analysisWidth = prefs.getInt(PREF_WIDTH, 640);
         pipeline.setCameraPosition(cameraPosition);
         cameraSession.setAnalysisWidth(analysisWidth);
-        cameraButton = findViewById(R.id.cameraButton);
-        resButton = findViewById(R.id.resButton);
-        updateSettingButtons();
-        cameraButton.setOnClickListener(v -> {
-            cameraPosition = cameraPosition.next();
-            prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
-            pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
-            updateSettingButtons();
-            Toast.makeText(this, "Camera: " + cameraPosition.label() + " - new session", Toast.LENGTH_SHORT).show();
-        });
-        resButton.setOnClickListener(v -> {
-            analysisWidth = ANALYSIS_WIDTHS[(indexOf(ANALYSIS_WIDTHS, analysisWidth) + 1) % ANALYSIS_WIDTHS.length];
-            prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
-            cameraSession.setAnalysisWidth(analysisWidth);
-            cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
-            updateSettingButtons();
-            Toast.makeText(this, "Resolution " + analysisWidth + " px wide - new session", Toast.LENGTH_SHORT).show();
-        });
         // "Fix last": the app got the last shot wrong. Tap = flip MAKE/MISS, long-press = not a shot.
         Button fixButton = findViewById(R.id.fixButton);
         fixButton.setOnClickListener(v -> pipeline.requestFlipLastShot());
@@ -138,6 +126,13 @@ public class MainActivity extends AppCompatActivity {
             pipeline.requestDiscardLastShot();
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
+        findViewById(R.id.endButton).setOnClickListener(v -> showSessionSummary());
+        findViewById(R.id.settingsButton).setOnClickListener(v -> showSettings());
+        if (!prefs.getBoolean(PREF_HINT_FIX, false)) {         // one-time tip: the long-press is easy to miss
+            prefs.edit().putBoolean(PREF_HINT_FIX, true).apply();
+            Toast.makeText(this, "Tip: tap \"Fix last\" to flip the last verdict, hold it if it was not a shot.",
+                    Toast.LENGTH_LONG).show();
+        }
         // Tap the info box to switch between the short line and the full benchmark details.
         statusText.setOnClickListener(v -> showDetails = !showDetails);
         Log.i("Bench", pipeline.describeOptions());
@@ -151,9 +146,63 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void updateSettingButtons() {
-        cameraButton.setText("Cam: " + cameraPosition.tag());
-        resButton.setText("Res " + analysisWidth);
+    /** The summary of the session so far, with the choice to start a new one. */
+    private void showSessionSummary() {
+        ShotSession.Snapshot s = uiDemo ? ShotSession.demo() : lastShots;
+        if (s == null) {
+            Toast.makeText(this, "No shots yet", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String text = SessionSummary.headline(s.makes, s.attempts) + "\n\n"
+                + SessionSummary.details(s.makes, s.attempts, s.sessionSeconds, s.bestStreak);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Session summary")
+                .setMessage(text)
+                .setPositiveButton("New session", (d, w) -> pipeline.resetSession())
+                .setNegativeButton("Keep shooting", null)
+                .show();
+    }
+
+    /** Camera position, picture size and the benchmark switches. Each button cycles to the next choice. */
+    private void showSettings() {
+        View content = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
+        Button cam = content.findViewById(R.id.settingCamera);
+        Button res = content.findViewById(R.id.settingRes);
+        Button det = content.findViewById(R.id.settingDetector);
+        Button pose = content.findViewById(R.id.settingPose);
+        Runnable refresh = () -> {
+            cam.setText("Camera position: " + cameraPosition.label());
+            res.setText("Picture size: " + analysisWidth + " px wide");
+            det.setText("Detector: " + pipeline.currentDetectorLabel());
+            pose.setText("Pose: " + pipeline.currentPoseLabel());
+        };
+        refresh.run();
+        cam.setOnClickListener(v -> {
+            cameraPosition = cameraPosition.next();
+            prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
+            pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
+            refresh.run();
+        });
+        res.setOnClickListener(v -> {
+            analysisWidth = ANALYSIS_WIDTHS[(indexOf(ANALYSIS_WIDTHS, analysisWidth) + 1) % ANALYSIS_WIDTHS.length];
+            prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
+            cameraSession.setAnalysisWidth(analysisWidth);
+            cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
+            refresh.run();
+        });
+        det.setOnClickListener(v -> {
+            pipeline.cycleDetector();
+            refresh.run();
+        });
+        pose.setOnClickListener(v -> {
+            pipeline.cyclePose();
+            refresh.run();
+        });
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Settings")
+                .setView(content)
+                .setPositiveButton("Close", null)
+                .show();
     }
 
     private static int indexOf(int[] values, int value) {
@@ -208,8 +257,8 @@ public class MainActivity extends AppCompatActivity {
             String thermal = thermalStatus();
             String hud = showDetails
                     ? result.hud + "\nThermal: " + thermal
-                    : String.format(java.util.Locale.US, "%.1f FPS · %s · tap for details",
-                            fpsCounter.getFps(), thermal);
+                    : String.format(java.util.Locale.US, "%.0f FPS · %s%s", fpsCounter.getFps(), cameraPosition.label(),
+                            thermal.equals("OK") ? "" : " · " + thermal);
             if (++hudFrames % 30 == 0) {
                 Log.i("Bench", "Thermal: " + thermalStatus());
             }
@@ -217,6 +266,7 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 overlayView.setResult(result);
                 statusText.setText(hud);
+                lastShots = result.shots;
                 if (result.userEdit != null) {
                     Toast.makeText(this, result.userEdit, Toast.LENGTH_SHORT).show();
                 }

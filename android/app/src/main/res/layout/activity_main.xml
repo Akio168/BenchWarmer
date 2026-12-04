@@ -22,7 +22,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Transparent layer on top of the preview where boxes and the skeleton are drawn. -->
+    <!-- Transparent layer on top of the preview: score card, MAKE!/MISS banner, rim, ball trail, boxes. -->
     <com.benchwarmer.ui.OverlayView
         android:id="@+id/overlayView"
         android:layout_width="0dp"
@@ -32,83 +32,63 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintTop_toTopOf="@id/previewView" />
 
-    <!-- Benchmark readout in the top-left corner. Tap it to show/hide the details. -->
+    <!-- Small status label in the top-left corner: speed and where the phone stands. Tap it for the full benchmark text. -->
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="12dp"
-        android:background="#99000000"
+        android:background="@drawable/bg_chip"
         android:fontFamily="monospace"
-        android:padding="8dp"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
         android:text="Starting camera…"
         android:textColor="@android:color/white"
-        android:textSize="11sp"
+        android:textSize="12sp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Bottom row. A horizontal LinearLayout where every button has layout_weight="1" shares the
-         width equally.
-           YOLO / Pose : switch model / pose setting (benchmarking)
-           Cam         : where the phone stands (behind-side / sideline / center); changing it starts a new session
-           Res         : camera resolution 640 or 1280 pixels wide (1280 for the far-away center position)
-           Fix last    : tap = flip MAKE/MISS of the last shot, long-press = "that was not a shot"
-           Reset       : new session, score 0/0 -->
+    <!-- Bottom bar: three big buttons.
+           Fix last     : tap = flip MAKE/MISS of the last shot, hold = "that was not a shot"
+           End session  : shows the summary (shots, accuracy, time, best streak)
+           Settings     : camera position, resolution and the benchmark switches (YOLO, pose) -->
     <LinearLayout
+        android:id="@+id/bottomBar"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
         <Button
-            android:id="@+id/detectorButton"
-            style="@style/BottomButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="YOLO" />
-
-        <Button
-            android:id="@+id/poseButton"
-            style="@style/BottomButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Pose" />
-
-        <Button
-            android:id="@+id/cameraButton"
-            style="@style/BottomButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Cam" />
-
-        <Button
-            android:id="@+id/resButton"
-            style="@style/BottomButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Res" />
-
-        <Button
             android:id="@+id/fixButton"
-            style="@style/BottomButton"
+            style="@style/PrimaryAction"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Fix last" />
 
         <Button
-            android:id="@+id/resetButton"
-            style="@style/BottomButton"
+            android:id="@+id/endButton"
+            style="@style/PrimaryAction"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Reset" />
+            android:text="End session" />
+
+        <Button
+            android:id="@+id/settingsButton"
+            style="@style/TonalAction"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Settings" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -214,6 +214,16 @@ public final class VisionPipeline implements AutoCloseable {
         if (poseIndex >= 0 && poseIndex < poseOptions.size()) requestedPose = poseIndex;
     }
 
+    /** The detector setting in use (or about to be), as text for the settings dialog. */
+    public String currentDetectorLabel() {
+        return detectorOptions.isEmpty() ? "none" : detectorOptions.get(requestedDetector % detectorOptions.size()).toString();
+    }
+
+    /** The pose setting in use (or about to be), as text for the settings dialog. */
+    public String currentPoseLabel() {
+        return poseOptions.get(requestedPose % poseOptions.size()).toString();
+    }
+
     /** Lists the numbered choices, for the log. */
     public String describeOptions() {
         StringBuilder sb = new StringBuilder("Detector options:");
