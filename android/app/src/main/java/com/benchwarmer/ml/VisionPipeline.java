@@ -2,11 +2,17 @@ package com.benchwarmer.ml;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.util.Log;
 
 import com.benchwarmer.camera.ClipSaver;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.shots.CameraPosition;
+import com.benchwarmer.shots.CourtCalibration;
+import com.benchwarmer.shots.ShotLocator;
+import com.benchwarmer.shots.ShotMapStats;
+import com.benchwarmer.tracking.ShooterTracker;
 import com.benchwarmer.shots.DetectionLog;
 import com.benchwarmer.shots.ShotDetector;
 import com.benchwarmer.shots.ShotEvent;
@@ -17,7 +23,9 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.Date;
+import java.util.Deque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -92,9 +100,15 @@ public final class VisionPipeline implements AutoCloseable {
         public final String hud;
         public final ShotSession.Snapshot shots;   // score, tracked ball, locked rim
         public final String userEdit;              // message when the user's "fix last shot" was applied in this frame, else null
+        public final String snapshotPath;          // the frozen picture saved for the court calibration (when asked for), else null
+        public final double snapshotOffsetX, snapshotOffsetY;   // camera shake offset of that picture
 
         FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud,
-                    ShotSession.Snapshot shots, String userEdit) {
+                    ShotSession.Snapshot shots, String userEdit, String snapshotPath, double snapshotOffsetX,
+                    double snapshotOffsetY) {
+            this.snapshotPath = snapshotPath;
+            this.snapshotOffsetX = snapshotOffsetX;
+            this.snapshotOffsetY = snapshotOffsetY;
             this.frameWidth = w;
             this.frameHeight = h;
             this.detections = detections;
@@ -165,6 +179,55 @@ public final class VisionPipeline implements AutoCloseable {
     // "Fix last shot" taps from the UI thread, applied on the analysis thread before the next frame.
     private static final int EDIT_NONE = 0, EDIT_FLIP = 1, EDIT_DISCARD = 2;
     private final AtomicInteger pendingEdit = new AtomicInteger(EDIT_NONE);
+
+    // Shot map: where on the court each shot was taken from. Needs (1) a court calibration and (2) person boxes from the
+    // detector (the v2 model has a person class; the current ball/rim model doesn't, so spots stay empty until then).
+    private volatile CourtCalibration calibration;
+    private volatile boolean snapshotRequested;
+    private final ShooterTracker shooterTracker = new ShooterTracker();
+    private final Deque<ShotLocator.TimedBox> shooterBoxes = new ArrayDeque<>();   // recent boxes of the shooter (raw frame coordinates)
+    private final List<ShotMapStats.Spot> shotSpots = new ArrayList<>();           // one entry per counted shot (null = position unknown)
+
+    /** UI thread: the court calibration (taps in steady coordinates), or null. Ignored if its frame size differs from the camera's. */
+    public void setCalibration(CourtCalibration c) {
+        calibration = c;
+    }
+
+    /** UI thread: save the next camera frame as a JPEG for the court calibration screen (comes back in FrameResult.snapshotPath). */
+    public void requestFrameSnapshot() {
+        snapshotRequested = true;
+    }
+
+    /** The located shots of this session, as plain arrays for the shot map screen. */
+    public static final class SpotArrays {
+        public final double[] xs, ys;
+        public final boolean[] made;
+        public final int shotsTotal;
+
+        SpotArrays(double[] xs, double[] ys, boolean[] made, int shotsTotal) {
+            this.xs = xs;
+            this.ys = ys;
+            this.made = made;
+            this.shotsTotal = shotsTotal;
+        }
+    }
+
+    public SpotArrays shotSpots() {
+        synchronized (shotSpots) {
+            int n = 0;
+            for (ShotMapStats.Spot s : shotSpots) if (s != null) n++;
+            double[] xs = new double[n], ys = new double[n];
+            boolean[] made = new boolean[n];
+            int i = 0;
+            for (ShotMapStats.Spot s : shotSpots) {
+                if (s == null) continue;
+                xs[i] = s.x;
+                ys[i] = s.y;
+                made[i++] = s.made;
+            }
+            return new SpotArrays(xs, ys, made, shotSpots.size());
+        }
+    }
 
     private final MovingAverage detPreMs = new MovingAverage(0.1);
     private final MovingAverage detInferMs = new MovingAverage(0.1);
@@ -334,6 +397,11 @@ public final class VisionPipeline implements AutoCloseable {
             if (uprightW != sessionFrameW) shotSession.setFrameWidth(uprightW);   // tracker settings are in 640-px units
             shotSession.reset();
             shotSession.setCameraPosition(camera);   // the make/miss model uses it as an input
+            shooterTracker.reset();
+            shooterBoxes.clear();
+            synchronized (shotSpots) {
+                shotSpots.clear();
+            }
             closeRecorder();                        // the next frame starts a new file
             sessionCamera = camera;
             sessionFrameW = uprightW;
@@ -347,8 +415,18 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
         ShotSession.Snapshot snapshot = shotSession.snapshot();
+        trackShooter(t, detections, snapshot);
+        if (shot != null) addShotSpot(shot, uprightW, uprightH);
         record(frame, rotation, t, detections, cameraMoving, shot,
                 snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
+        String snapshotPath = null;
+        double snapOffX = 0, snapOffY = 0;
+        if (snapshotRequested) {                      // a frozen picture for the court calibration
+            snapshotRequested = false;
+            snapshotPath = saveUprightJpeg(frame, rotation);
+            snapOffX = shotSession.cameraOffsetX();
+            snapOffY = shotSession.cameraOffsetY();
+        }
 
         totalMs.add((System.nanoTime() - start) / 1e6 + convertMillis);
         String hud = buildHud(uprightW, uprightH, analysisFps);
@@ -356,7 +434,62 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, hud.replace("\n", " | "));
         }
         return new FrameResult(uprightW, uprightH, detections,
-                pose != null ? lastPose : null, hud, snapshot, userEdit);
+                pose != null ? lastPose : null, hud, snapshot, userEdit, snapshotPath, snapOffX, snapOffY);
+    }
+
+    /** Follows the people in the picture and remembers the shooter's recent boxes. */
+    private void trackShooter(double t, List<Detection> detections, ShotSession.Snapshot snapshot) {
+        List<Detection> persons = new ArrayList<>();
+        for (Detection d : detections) if ("person".equals(d.label)) persons.add(d);
+        if (persons.isEmpty() && shooterBoxes.isEmpty()) return;                    // no person detector: nothing to do
+        Detection box = shooterTracker.update(t, persons, snapshot.ball);
+        if (box != null) shooterBoxes.addLast(new ShotLocator.TimedBox(t, box.left, box.top, box.right, box.bottom));
+        while (!shooterBoxes.isEmpty() && shooterBoxes.getFirst().t < t - 4.0) shooterBoxes.removeFirst();
+    }
+
+    /** Works out where the finished shot was taken from (if calibrated and the shooter was seen) and remembers it. */
+    private void addShotSpot(ShotEvent shot, int frameW, int frameH) {
+        ShotMapStats.Spot spot = null;
+        CourtCalibration cal = calibration;
+        if (cal != null && cal.frameWidth == frameW && cal.frameHeight == frameH) {
+            List<ShotLocator.TimedBox> boxes = new ArrayList<>(shooterBoxes);
+            double[] p = ShotLocator.locate(boxes, shot.attemptTime - ShotLocator.RELEASE_BEFORE_ATTEMPT, frameW, frameH, cal,
+                    shotSession.cameraOffsetX(), shotSession.cameraOffsetY());
+            if (p != null) {
+                spot = new ShotMapStats.Spot(p[0], p[1], shot.made);
+                if (recorder != null) {
+                    try {
+                        recorder.shotPosition(shot.attemptTime, p[0], p[1]);
+                    } catch (IOException e) {
+                        Log.e(TAG, "Could not write the shot position", e);
+                    }
+                }
+            }
+        }
+        synchronized (shotSpots) {
+            shotSpots.add(spot);
+        }
+    }
+
+    /** Writes the upright camera frame to the cache folder as a JPEG; returns its path, or null if that failed. */
+    private String saveUprightJpeg(Bitmap frame, int rotation) {
+        try {
+            int w = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
+            int h = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
+            Bitmap upright = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Matrix m = new Matrix();
+            FrameConverter.setUprightMatrix(m, rotation, frame.getWidth(), frame.getHeight());
+            new Canvas(upright).drawBitmap(frame, m, null);
+            File file = new File(context.getCacheDir(), "calibration_frame.jpg");
+            try (java.io.OutputStream out = new java.io.BufferedOutputStream(new java.io.FileOutputStream(file))) {
+                upright.compress(Bitmap.CompressFormat.JPEG, 92, out);
+            }
+            upright.recycle();
+            return file.getAbsolutePath();
+        } catch (IOException | RuntimeException e) {
+            Log.e(TAG, "Could not save the calibration picture", e);
+            return null;
+        }
     }
 
     /** Applies the user's "fix last shot" tap, if any. Returns a message for the screen, or null. */
@@ -366,11 +499,20 @@ public final class VisionPipeline implements AutoCloseable {
         if (edit == EDIT_FLIP) {
             ShotEvent fixed = shotSession.flipLastShot();
             if (fixed == null) return "No shot to fix yet";
+            synchronized (shotSpots) {
+                int last = shotSpots.size() - 1;
+                if (last >= 0 && shotSpots.get(last) != null) {
+                    shotSpots.set(last, new ShotMapStats.Spot(shotSpots.get(last).x, shotSpots.get(last).y, fixed.made));
+                }
+            }
             logLabel(fixed.attemptTime, fixed.made ? DetectionLog.Label.MAKE : DetectionLog.Label.MISS);
             return "Last shot corrected → " + (fixed.made ? "MAKE" : "MISS");
         }
         ShotEvent removed = shotSession.discardLastShot();
         if (removed == null) return "No shot to remove";
+        synchronized (shotSpots) {
+            if (!shotSpots.isEmpty()) shotSpots.remove(shotSpots.size() - 1);
+        }
         logLabel(removed.attemptTime, DetectionLog.Label.NOSHOT);
         return "Last shot removed (not a shot)";
     }

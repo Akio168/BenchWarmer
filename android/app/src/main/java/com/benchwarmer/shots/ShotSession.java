@@ -249,6 +249,15 @@ public final class ShotSession {
         return model == null ? e : e.withModelProbability(model.predict(lastFeatures));
     }
 
+    /** How far the camera has moved from where the rim was first locked (pixels): subtract it to get steady coordinates. */
+    public double cameraOffsetX() {
+        return rimTracker.offsetX();
+    }
+
+    public double cameraOffsetY() {
+        return rimTracker.offsetY();
+    }
+
     /** The features of the most recent shot (for exporting training data), or null. */
     public double[] lastFeatures() {
         return lastFeatures;

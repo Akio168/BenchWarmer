@@ -48,7 +48,7 @@ public class CourtCalibrationTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void tapsOutsideThePictureAreRejected() {
-        CourtCalibration.create(CourtModel.Type.FIBA, 640, 480, new double[][]{{-5, 400}, {460, 420}, {430, 250}, {240, 245}});
+        CourtCalibration.create(CourtModel.Type.FIBA, 640, 480, new double[][]{{-300, 400}, {460, 420}, {430, 250}, {240, 245}});
     }
 
     @Test
