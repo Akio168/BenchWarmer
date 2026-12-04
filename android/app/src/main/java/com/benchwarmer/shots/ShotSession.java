@@ -64,7 +64,8 @@ public final class ShotSession {
     }
 
     private final RimTracker rimTracker = new RimTracker();
-    private BallTracker ballTracker = new BallTracker();           // swapped by setFrameWidth()
+    private final BallTracker.Config baseBallConfig;                // settings for 640-px-wide frames
+    private BallTracker ballTracker;                                // swapped by setFrameWidth()
     private final ShotDetector detector;
     private final ShotStats stats = new ShotStats();
     private final Deque<TrackPoint> trail = new ArrayDeque<>();   // in steady (reference) coordinates
@@ -78,7 +79,14 @@ public final class ShotSession {
     }
 
     public ShotSession(ShotConfig cfg) {
+        this(cfg, new BallTracker.Config());
+    }
+
+    /** @param ballCfg ball tracker settings, written for 640-px-wide frames (scaled by setFrameWidth) */
+    public ShotSession(ShotConfig cfg, BallTracker.Config ballCfg) {
         this.detector = new ShotDetector(cfg);
+        this.baseBallConfig = ballCfg;
+        this.ballTracker = new BallTracker(ballCfg);
     }
 
     /**
@@ -153,7 +161,7 @@ public final class ShotSession {
     }
 
     private static TrackPoint shift(TrackPoint p, double dx, double dy) {
-        return new TrackPoint(p.t, p.x + dx, p.y + dy, p.vx, p.vy, p.size, p.measured);
+        return new TrackPoint(p.t, p.x + dx, p.y + dy, p.vx, p.vy, p.size, p.measured, p.hits);
     }
 
     /**
@@ -162,7 +170,7 @@ public final class ShotSession {
      * resolution changes (then also {@link #reset()}). Not needed for 640-wide frames.
      */
     public void setFrameWidth(int widthPx) {
-        ballTracker = new BallTracker(BallTracker.Config.forFrameWidth(widthPx));
+        ballTracker = new BallTracker(baseBallConfig.scaledForFrameWidth(widthPx));
     }
 
     /**

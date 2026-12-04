@@ -7,6 +7,8 @@ package com.benchwarmer.tracking;
  * vx, vy: velocity in pixels/second (vy < 0 means the ball is going UP).
  * measured: true if the detector actually saw the ball this frame; false if the position is
  *           only the tracker's prediction (the detector missed it).
+ * hits: in how many frames the detector has seen the ball in this track so far (1 = just started).
+ *       A ball seen in a single frame is often a false detection.
  */
 public final class TrackPoint {
 
@@ -15,8 +17,14 @@ public final class TrackPoint {
     public final double vx, vy;
     public final double size;       // ball diameter estimate in pixels
     public final boolean measured;
+    public final int hits;
 
     public TrackPoint(double t, double x, double y, double vx, double vy, double size, boolean measured) {
+        this(t, x, y, vx, vy, size, measured, 1);
+    }
+
+    public TrackPoint(double t, double x, double y, double vx, double vy, double size, boolean measured, int hits) {
+        this.hits = hits;
         this.t = t;
         this.x = x;
         this.y = y;

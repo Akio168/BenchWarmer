@@ -80,7 +80,8 @@ public final class ShotDetector {
         ShotEvent result = null;
         switch (phase) {
             case IDLE:
-                if (ball != null && ball.measured && ball.y < rim.top - cfg.attemptAboveRim * rimW) {
+                if (ball != null && ball.measured && ball.hits >= cfg.minTrackHits
+                        && ball.y < rim.top - cfg.attemptAboveRim * rimW) {
                     phase = Phase.IN_FLIGHT;
                     attemptTime = t;
                     lastRimContactTime = Double.NaN;

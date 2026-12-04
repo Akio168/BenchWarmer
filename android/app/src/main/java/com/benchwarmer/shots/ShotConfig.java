@@ -11,6 +11,13 @@ public final class ShotConfig {
     public double attemptAboveRim = 0.25;
 
     /**
+     * ...and only if the detector has seen this ball in at least this many frames of its track. 1 = OFF
+     * (a ball seen in a single frame is enough, as before). 3 would ignore single-frame false balls above
+     * the rim. Off until it has been checked on real sessions.
+     */
+    public int minTrackHits = 1;
+
+    /**
      * Where the actual ring is inside the "rim" box, as a fraction of the box height from its top.
      * Our training labels box the ring AND the net, so the ring is near the top (real videos:
      * a 44×39 px box with the ring in its top quarter). For a thin ring-only box this is still fine.

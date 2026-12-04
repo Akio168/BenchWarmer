@@ -44,6 +44,18 @@ public final class BallTracker {
         public double initAccelerationStd = 3000;
 
         /**
+         * Fixed false "balls": if the tracked ball stays within staticFraction x its size of one spot for
+         * this many seconds, that spot is treated as a false ball (a ball lying on the floor, a round
+         * lamp): the track is dropped and detections near that spot are ignored until it has not been
+         * seen for spotForgetSec. 0 = OFF (the default until it has been checked on real sessions).
+         * A real ball held still for longer than this loses its first moving frames, not more.
+         */
+        public double staticSpotSec = 0;
+        public double staticFraction = 0.5;
+        public double ignoreRadiusSizes = 1.5;
+        public double spotForgetSec = 2.0;
+
+        /**
          * The numbers above are in pixels of a 640-pixel-wide frame. For a bigger frame (e.g. 1280) the
          * settings measured in pixels are scaled with it, so the tracker behaves the same at any
          * resolution (distances scale by s; the jerk noise is a variance per second^5 of distance,
@@ -51,13 +63,26 @@ public final class BallTracker {
          * (ShotSessionTest.sameShotAtDoubleResolution...), so this is a safeguard, not a proven fix.
          */
         public static Config forFrameWidth(int widthPx) {
+            return new Config().scaledForFrameWidth(widthPx);
+        }
+
+        /** A copy of this config with the pixel settings scaled from 640-px-wide to the given width. */
+        public Config scaledForFrameWidth(int widthPx) {
             double s = widthPx / 640.0;
             Config c = new Config();
-            c.minGatePx *= s;
-            c.measurementNoisePx *= s;
-            c.initVelocityStd *= s;
-            c.initAccelerationStd *= s;
-            c.jerkNoise *= s * s;
+            c.startScore = startScore;
+            c.maxCoastSec = maxCoastSec;
+            c.gateSigma = gateSigma;
+            c.maxGateBallSizes = maxGateBallSizes;
+            c.staticSpotSec = staticSpotSec;
+            c.staticFraction = staticFraction;
+            c.ignoreRadiusSizes = ignoreRadiusSizes;
+            c.spotForgetSec = spotForgetSec;
+            c.minGatePx = minGatePx * s;
+            c.measurementNoisePx = measurementNoisePx * s;
+            c.initVelocityStd = initVelocityStd * s;
+            c.initAccelerationStd = initAccelerationStd * s;
+            c.jerkNoise = jerkNoise * s * s;
             return c;
         }
     }
@@ -69,6 +94,22 @@ public final class BallTracker {
     private double size;
     private double lastMx, lastMy;        // where the ball was last actually seen
     private int hits;                     // how many frames the current track was actually seen in
+
+    /** A spot where something ball-like has sat still for a long time: treated as a false ball. */
+    private static final class Spot {
+        final double x, y, radius;
+        double lastSeenT;
+
+        Spot(double x, double y, double radius, double t) {
+            this.x = x;
+            this.y = y;
+            this.radius = radius;
+            this.lastSeenT = t;
+        }
+    }
+
+    private final List<Spot> spots = new java.util.ArrayList<>();
+    private double anchorX, anchorY, anchorT;   // where the track has been sitting (for the still-ball check)
 
     public BallTracker() {
         this(new Config());
@@ -84,6 +125,7 @@ public final class BallTracker {
      * @return the tracked ball, or null if there is no track
      */
     public TrackPoint update(double t, List<Detection> balls) {
+        if (cfg.staticSpotSec > 0) balls = withoutFalseSpots(t, balls);
         if (kx != null) {
             double dt = Math.max(1e-3, t - lastT);
             kx.predict(dt);
@@ -98,6 +140,19 @@ public final class BallTracker {
                 lastMx = centerX(match);
                 lastMy = centerY(match);
                 hits++;
+                if (cfg.staticSpotSec > 0) {
+                    double still = Math.max(cfg.staticFraction * size, 3);
+                    if (Math.hypot(lastMx - anchorX, lastMy - anchorY) > still) {
+                        anchorX = lastMx;                   // it moved: start timing again from here
+                        anchorY = lastMy;
+                        anchorT = t;
+                    } else if (t - anchorT >= cfg.staticSpotSec) {
+                        spots.add(new Spot(anchorX, anchorY, Math.max(cfg.ignoreRadiusSizes * size, 8), t));
+                        kx = ky = null;                     // drop the track: it was following a false ball
+                        lastT = t;
+                        return null;
+                    }
+                }
             } else {
                 Detection bounced = nearLastSeen(balls);
                 if (bounced != null) {
@@ -148,6 +203,29 @@ public final class BallTracker {
         lastMx = centerX(d);
         lastMy = centerY(d);
         hits = 1;
+        anchorX = lastMx;
+        anchorY = lastMy;
+        anchorT = t;
+    }
+
+    /** Detections sitting on a known false spot are removed (and the spot is forgotten when it goes quiet). */
+    private List<Detection> withoutFalseSpots(double t, List<Detection> balls) {
+        if (spots.isEmpty()) return balls;
+        spots.removeIf(sp -> t - sp.lastSeenT > cfg.spotForgetSec);
+        if (spots.isEmpty()) return balls;
+        List<Detection> kept = new java.util.ArrayList<>(balls.size());
+        for (Detection d : balls) {
+            boolean onSpot = false;
+            for (Spot sp : spots) {
+                if (Math.hypot(centerX(d) - sp.x, centerY(d) - sp.y) <= sp.radius) {
+                    sp.lastSeenT = t;
+                    onSpot = true;
+                    break;
+                }
+            }
+            if (!onSpot) kept.add(d);
+        }
+        return kept;
     }
 
     /** The highest-scoring detection that is confident enough to start a track, or null. */
@@ -177,6 +255,7 @@ public final class BallTracker {
     /** Forgets the current track (e.g. when a session restarts). */
     public void reset() {
         kx = ky = null;
+        spots.clear();
     }
 
     private Detection closestInGate(List<Detection> balls) {
@@ -197,7 +276,7 @@ public final class BallTracker {
     }
 
     private TrackPoint point(double t, boolean measured) {
-        return new TrackPoint(t, kx.position(), ky.position(), kx.velocity(), ky.velocity(), size, measured);
+        return new TrackPoint(t, kx.position(), ky.position(), kx.velocity(), ky.velocity(), size, measured, hits);
     }
 
     private static double centerX(Detection d) { return (d.left + d.right) / 2.0; }

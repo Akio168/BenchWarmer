@@ -269,4 +269,29 @@ public class ShotDetectorTest {
         assertEquals(2, s.makes());
         assertEquals(66.67, s.percent(), 0.01);
     }
+
+    // ---- Persistence: a ball seen in a single frame must not start an attempt (candidate fix A) ----
+
+    private static com.benchwarmer.tracking.TrackPoint seenAbove(double t, int hits) {
+        // rim box top is y = 200; y = 150 is well above it.
+        return new com.benchwarmer.tracking.TrackPoint(t, 430, 150, 0, -200, 14, true, hits);
+    }
+
+    @Test
+    public void byDefault_aSingleSightingAboveTheRimStartsAnAttempt() {
+        ShotDetector d = new ShotDetector();
+        d.update(1.0, seenAbove(1.0, 1), BallPathSim.RIM);
+        assertEquals(ShotDetector.Phase.IN_FLIGHT, d.phase());
+    }
+
+    @Test
+    public void withMinTrackHits_aSingleFalseSightingAboveTheRimIsIgnored() {
+        ShotConfig cfg = new ShotConfig();
+        cfg.minTrackHits = 2;
+        ShotDetector d = new ShotDetector(cfg);
+        d.update(1.0, seenAbove(1.0, 1), BallPathSim.RIM);
+        assertEquals(ShotDetector.Phase.IDLE, d.phase());
+        d.update(1.07, seenAbove(1.07, 2), BallPathSim.RIM);          // seen again: now it counts
+        assertEquals(ShotDetector.Phase.IN_FLIGHT, d.phase());
+    }
 }
