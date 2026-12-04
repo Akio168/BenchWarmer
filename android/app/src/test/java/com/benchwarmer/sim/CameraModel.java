@@ -130,6 +130,19 @@ public final class CameraModel {
         return new double[]{l, t, r, b};
     }
 
+    /**
+     * The box a person standing at (feet.x, feet.y) occupies in the picture, {left, top, right, bottom}, or null
+     * if they are behind the camera. A person is 1.85 m tall and 0.65 m wide (arms included).
+     */
+    double[] personBox(V3 feet) {
+        double[] bottom = project(new V3(feet.x, feet.y, Court.FLOOR));
+        double[] top = project(new V3(feet.x, feet.y, 1.85 - Court.RIM_HEIGHT));
+        if (bottom == null || top == null) return null;
+        double half = focalPx * 0.65 / bottom[2] / 2;
+        double u = (bottom[0] + top[0]) / 2;
+        return new double[]{u - half, top[1], u + half, bottom[1]};
+    }
+
     /** Pixel width of the ring alone (outer edge to outer edge). */
     double ringWidthPx() {
         double[] a = project(new V3(-(Court.RING_R + Court.TUBE_R), 0, 0));

@@ -63,11 +63,32 @@ public final class SimSession {
         double start, liftStart, release, flightEnd, end;
     }
 
+    /** Called for every simulated frame with the truth (ball, shooter) and what the fake detector returned. */
+    public interface FrameListener {
+        void onFrame(double t, List<Detection> detections, V3 ball, V3 shooter, CameraModel camera);
+    }
+
     public static Result generate(CameraModel.Placement placement, long seed, int shots, NoiseProfile noise,
                                   double skill, Writer out) throws IOException {
+        return generate(placement, seed, shots, noise, skill, out, null, -1);
+    }
+
+    /**
+     * @param listener   gets every frame (may be null)
+     * @param bystanders how many other people stand about on the court (they wander slowly); with -1 NO person
+     *                   boxes are produced at all (the default for the plain overload). With 0 or more, the shooter
+     *                   and the bystanders are detected as "person" (class 2 in the CSV).
+     */
+    public static Result generate(CameraModel.Placement placement, long seed, int shots, NoiseProfile noise,
+                                  double skill, Writer out, FrameListener listener, int bystanders) throws IOException {
         Random rnd = new Random(seed);
         CameraModel cam = CameraModel.random(placement, rnd);
-        DetectorModel detector = new DetectorModel(cam, noise, new Random(rnd.nextLong()));
+        Random personRnd = new Random(seed * 17 + 3);                 // separate stream: persons change nothing else
+        DetectorModel detector = new DetectorModel(cam, noise, new Random(rnd.nextLong()), personRnd);
+        List<V3> others = new ArrayList<>();
+        for (int i = 0; i < Math.max(0, bystanders); i++) {
+            others.add(new V3(-6 + 12 * personRnd.nextDouble(), 2 + 8 * personRnd.nextDouble(), 0));
+        }
         DetectionLog log = new DetectionLog(out, cam.width, cam.height, "sim", placement.tag());
 
         // Plan all shots on a time line.
@@ -112,7 +133,27 @@ public final class SimSession {
                 }
             }
             List<Detection> dets = detector.detect(ball, prevBall, shooter);
+            // For the person boxes the shooter WALKS to the next spot while the ball is being retrieved
+            // (nobody teleports): over the last 70 % of the time between the end of the flight and the next shot.
+            V3 personShooter = shooter;
+            if (shooter != null && idx + 1 < plan.size() && t >= plan.get(idx).flightEnd) {
+                Timeline cur = plan.get(idx), next = plan.get(idx + 1);
+                double gone = cur.end - cur.flightEnd;
+                double f = Math.max(0, Math.min(1, (t - cur.flightEnd - 0.3 * gone) / (0.7 * gone)));
+                f = f * f * (3 - 2 * f);
+                personShooter = new V3(shooter.x + f * (next.shot.shooter.x - shooter.x),
+                        shooter.y + f * (next.shot.shooter.y - shooter.y), 0);
+            }
+            if (bystanders >= 0) {
+                for (int i = 0; i < others.size(); i++) {                // bystanders wander slowly
+                    V3 o = others.get(i);
+                    others.set(i, new V3(Math.max(-7, Math.min(7, o.x + 0.02 * personRnd.nextGaussian())),
+                            Math.max(1, Math.min(11, o.y + 0.02 * personRnd.nextGaussian())), 0));
+                }
+                dets.addAll(detector.persons(personShooter, others));
+            }
             log.frame(t, dets, false);
+            if (listener != null) listener.onFrame(t, dets, ball, personShooter, cam);
             frames++;
             prevBall = ball;
             t += (1 / 15.0) * (1 + 0.15 * (2 * rnd.nextDouble() - 1));
