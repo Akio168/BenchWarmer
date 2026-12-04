@@ -130,9 +130,14 @@ public class ReplayTest {
     }
 
     static Result replay(File csv) throws IOException {
+        return replay(csv, new ShotConfig(), new com.benchwarmer.tracking.BallTracker.Config());
+    }
+
+    /** Replay with the given settings (used to compare candidate fixes). */
+    static Result replay(File csv, ShotConfig shotCfg, com.benchwarmer.tracking.BallTracker.Config ballCfg) throws IOException {
         String name = csv.getName().replace(".csv", "");
         Result res = new Result(name);
-        ShotSession session = new ShotSession();          // the exact class the app uses
+        ShotSession session = new ShotSession(shotCfg, ballCfg);          // the exact class the app uses
         // Phone recordings can be 1280 px wide: the tracker's pixel settings are for 640 (the app does
         // the same call). The Colab CSVs keep the old behaviour - they were tuned without it.
         if ("phone".equals(headerValue(csv, "source"))) {
@@ -171,14 +176,31 @@ public class ReplayTest {
 
     @Test
     public void replayRealVideos() throws IOException {
+        checkRealVideos("Replay of real detections", new ShotConfig(), new com.benchwarmer.tracking.BallTracker.Config());
+    }
+
+    /**
+     * The candidate robustness fixes (a ball must be seen in 3 frames before an attempt starts; a ball
+     * that sits still for 2.5 s is a false ball) must not break the real videos: same 4/4 requirement.
+     */
+    @Test
+    public void replayRealVideos_withCandidateFixes() throws IOException {
+        ShotConfig sc = new ShotConfig();
+        sc.minTrackHits = 3;
+        com.benchwarmer.tracking.BallTracker.Config bc = new com.benchwarmer.tracking.BallTracker.Config();
+        bc.staticSpotSec = 2.5;
+        checkRealVideos("Replay of real detections WITH candidate fixes", sc, bc);
+    }
+
+    private void checkRealVideos(String title, ShotConfig sc, com.benchwarmer.tracking.BallTracker.Config bc) throws IOException {
         File[] files = DETECTIONS_DIR.listFiles((dir, n) -> n.endsWith(".csv"));
         assumeTrue("no detection CSVs in " + DETECTIONS_DIR.getAbsolutePath() + " - skipping",
                 files != null && files.length > 0);
         Map<String, int[]> gt = groundTruth();
         int correctVideos = 0, labelled = 0;
-        StringBuilder report = new StringBuilder("\n=== Replay of real detections ===\n");
+        StringBuilder report = new StringBuilder("\n=== " + title + " ===\n");
         for (File csv : files) {
-            Result r = replay(csv);
+            Result r = replay(csv, sc, bc);
             int[] truth = gt.get(r.name);
             String verdict = "";
             if (truth != null) {

@@ -156,4 +156,88 @@ public class BallTrackerTest {
         assertEquals(441, p.x, 1e-6);
         assertEquals(250, p.y, 1e-6);
     }
+
+    // ---- Fixed false balls (a ball lying still, a round lamp) ------------------------------------
+
+    private static final float FALSE_SCORE = 0.5f;
+
+    /** Feeds `frames` frames with only a fixed false ball at (200, 300); returns the time after them. */
+    private static double fixedFalseBallFor(BallTracker tr, int frames) {
+        double t = 0;
+        for (int i = 0; i < frames; i++, t += DT) tr.update(t, Arrays.asList(ball(200, 300, FALSE_SCORE)));
+        return t;
+    }
+
+    /** A real ball starts at (400, 400) and flies up-right, 12 frames, next to the fixed false ball. Returns how many frames the track was on it. */
+    private static int followedFlyingBall(BallTracker tr, double t) {
+        int followed = 0;
+        for (int i = 0; i < 12; i++, t += DT) {
+            double x = 400 + 20 * i, y = 400 - 25 * i;
+            TrackPoint p = tr.update(t, Arrays.asList(ball(200, 300, FALSE_SCORE), ball(x, y, 0.9f)));
+            if (p != null && p.measured && Math.abs(p.x - x) < 10) followed++;
+        }
+        return followed;
+    }
+
+    @Test
+    public void withoutTheFix_aFixedFalseBallCapturesTheTracker() {
+        BallTracker tr = new BallTracker();                       // staticSpotSec = 0 (off)
+        double t = fixedFalseBallFor(tr, 52);
+        assertEquals("the real ball is never picked up", 0, followedFlyingBall(tr, t));
+    }
+
+    @Test
+    public void fixedFalseBall_isDroppedAfterTheStillTime_andTheRealBallIsFollowed() {
+        BallTracker.Config cfg = new BallTracker.Config();
+        cfg.staticSpotSec = 2.5;
+        BallTracker tr = new BallTracker(cfg);
+        double t = fixedFalseBallFor(tr, 52);                     // 3.5 s of only the fixed false ball
+        int followed = followedFlyingBall(tr, t);
+        assertTrue("followed " + followed + " of 12 frames", followed >= 10);
+    }
+
+    @Test
+    public void aBallHeldStillForOneSecondThenThrown_isStillTracked() {
+        BallTracker.Config cfg = new BallTracker.Config();
+        cfg.staticSpotSec = 2.5;
+        BallTracker tr = new BallTracker(cfg);
+        double t = 0;
+        for (int i = 0; i < 15; i++, t += DT) tr.update(t, Arrays.asList(ball(300, 300, 0.8f)));    // held 1 s
+        int followed = 0;
+        for (int i = 1; i <= 10; i++, t += DT) {
+            double x = 300 + 25 * i, y = 300 - 30 * i;
+            TrackPoint p = tr.update(t, Arrays.asList(ball(x, y, 0.8f)));
+            if (p != null && p.measured && Math.abs(p.x - x) < 10) followed++;
+        }
+        assertEquals(10, followed);
+    }
+
+    @Test
+    public void aBallHeldStillForFourSeconds_losesOnlyItsFirstMovingFrames() {
+        BallTracker.Config cfg = new BallTracker.Config();
+        cfg.staticSpotSec = 2.5;
+        BallTracker tr = new BallTracker(cfg);
+        double t = 0;
+        for (int i = 0; i < 60; i++, t += DT) tr.update(t, Arrays.asList(ball(300, 300, 0.8f)));    // held 4 s: becomes a "false spot"
+        int followed = 0;
+        for (int i = 1; i <= 10; i++, t += DT) {
+            double x = 300 + 25 * i, y = 300 - 30 * i;
+            TrackPoint p = tr.update(t, Arrays.asList(ball(x, y, 0.8f)));
+            if (p != null && p.measured && Math.abs(p.x - x) < 10) followed++;
+        }
+        assertTrue("followed " + followed + " of 10", followed >= 8);
+    }
+
+    @Test
+    public void aFalseSpotIsForgottenWhenNothingIsThereAnyMore() {
+        BallTracker.Config cfg = new BallTracker.Config();
+        cfg.staticSpotSec = 2.5;
+        BallTracker tr = new BallTracker(cfg);
+        double t = fixedFalseBallFor(tr, 52);                     // the spot is now blacklisted
+        for (int i = 0; i < 40; i++, t += DT) tr.update(t, Arrays.asList());      // 2.7 s of nothing there
+        TrackPoint p = null;
+        for (int i = 0; i < 3; i++, t += DT) p = tr.update(t, Arrays.asList(ball(200, 300, 0.8f)));
+        assertNotNull(p);                                         // a ball showing up on that spot again is tracked
+        assertTrue(p.measured);
+    }
 }

@@ -94,6 +94,33 @@ and is never picked up. Real-world analogue: a second ball lying still on the co
   a persistence requirement for starting an attempt; re-seeding the tracker when a much more confident
   detection keeps appearing outside the gate of a track that has not moved.
 
+## Candidate fixes (implemented but OFF by default; tested 2026-12-05)
+Two robustness fixes, compared on the SAME simulated sessions (1,200 shots per placement and scenario) by
+`CandidateFixesReportTest`; the real test videos must stay 4/4 with them on
+(`ReplayTest.replayRealVideos_withCandidateFixes`, passes). Unit tests in `BallTrackerTest` / `ShotDetectorTest`.
+
+* **A - persistence** (`ShotConfig.minTrackHits`, default 1 = off): an attempt only starts if the detector has seen
+  the ball in at least N frames of its track.
+* **B - fixed false ball** (`BallTracker.Config.staticSpotSec`, default 0 = off): a ball-like detection that stays within
+  half a ball size of one spot for 2.5 s is treated as a false ball: the track is dropped and detections on that
+  spot are ignored until it has not been seen for 2 s.
+
+| scenario (placements behind / sideline / center) | current rules | A with 2 sightings + B |
+|---|---|---|
+| clean: attempts found | 97 / 95 / 95 % | 96 / 94 / 94 % |
+| random false balls: extra attempts per 1,200 shots | 194 / 147 / 197 | 8 / 2 / 5 |
+| random false balls: right of all shots | 84 / 81 / 83 % | 86 / 84 / 85 % |
+| fixed false ball in every session: attempts found | 2 / 2 / 2 % | 94 / 91 / 93 % |
+
+* B alone: no change at all in the clean and random scenarios; fixes the fixed-false-ball case (2 % -> 92-94 %).
+* A with 3 sightings costs 2-4 points of attempts found without false balls; **2 sightings costs about 1 point** and
+  removes almost all extra attempts. A: the cost is probably shots where the ball leaves the top of the frame and the track restarts.
+  **Risk for A on real courts:** the 2026-11-30 pattern (ball leaves the frame, shows for one frame above the rim) could
+  lose attempts; the simulation only partly covers it.
+* **Risk for B:** a real ball held motionless for more than 2.5 s loses its first moving frames (about 1-2 frames).
+* Both are verified only in simulation + the 4 old test videos. **Recommendation:** adopt B and A (2 sightings) after a
+  real session confirms the false-ball and layup findings; until then they stay off.
+
 ## Limits of the evaluator on REAL sessions
 For a real recording the truth list is built from the app's own `#shot` lines (plus the user's `#label` fixes).
 The replay produces those same events, so "attempts found" is always 100 % and a shot the app never noticed

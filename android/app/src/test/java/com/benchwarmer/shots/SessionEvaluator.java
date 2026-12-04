@@ -131,7 +131,11 @@ final class SessionEvaluator {
     }
 
     static Report evaluate(File csv) throws IOException {
-        ReplayTest.Result replay = ReplayTest.replay(csv);
+        return evaluate(csv, new ShotConfig(), new com.benchwarmer.tracking.BallTracker.Config());
+    }
+
+    static Report evaluate(File csv, ShotConfig shotCfg, com.benchwarmer.tracking.BallTracker.Config ballCfg) throws IOException {
+        ReplayTest.Result replay = ReplayTest.replay(csv, shotCfg, ballCfg);
         List<Truth> truth = readTruth(csv);
         Report rep = new Report();
         if (replay.camera != null) rep.camera = replay.camera;
