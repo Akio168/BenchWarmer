@@ -130,6 +130,55 @@ final class SessionEvaluator {
         return truth;
     }
 
+    /** One app event with its make/miss features and the matched true result (for training and evaluating the model). */
+    static final class Row {
+        double[] features;
+        boolean rulesMade;
+        double modelP = Double.NaN;     // the trained model's probability of a make (NaN = no model)
+        int truth = -1;                 // 1 = true make, 0 = true miss, -1 = no true shot (a false attempt)
+        String kind = "?";
+        double distance = Double.NaN;
+        String camera = "unknown";
+    }
+
+    /** Which true shot (index) each event belongs to, or -1: the same matching rule as {@link #evaluate}. */
+    private static int[] matchEvents(List<Truth> truth, List<ShotEvent> events) {
+        int[] eventToTruth = new int[events.size()];
+        java.util.Arrays.fill(eventToTruth, -1);
+        for (int t = 0; t < truth.size(); t++) {
+            for (int i = 0; i < events.size(); i++) {
+                double at = events.get(i).attemptTime;
+                if (eventToTruth[i] >= 0 || at < truth.get(t).t - 0.3 || at > truth.get(t).t + 2.5) continue;
+                eventToTruth[i] = t;
+                break;
+            }
+        }
+        return eventToTruth;
+    }
+
+    static List<Row> rows(File csv, ShotConfig shotCfg, com.benchwarmer.tracking.BallTracker.Config ballCfg) throws IOException {
+        ReplayTest.Result replay = ReplayTest.replay(csv, shotCfg, ballCfg);
+        List<Truth> truth = readTruth(csv);
+        int[] match = matchEvents(truth, replay.events);
+        List<Row> rows = new ArrayList<>();
+        for (int i = 0; i < replay.events.size(); i++) {
+            if (replay.features.get(i) == null) continue;           // no locked rim: nothing to learn from
+            Row r = new Row();
+            r.features = replay.features.get(i);
+            r.rulesMade = replay.events.get(i).made;
+            r.modelP = replay.events.get(i).modelMakeProbability;
+            if (replay.camera != null) r.camera = replay.camera;
+            if (match[i] >= 0) {
+                Truth tr = truth.get(match[i]);
+                r.truth = tr.made ? 1 : 0;
+                r.kind = tr.kind;
+                r.distance = tr.distance;
+            }
+            rows.add(r);
+        }
+        return rows;
+    }
+
     static Report evaluate(File csv) throws IOException {
         return evaluate(csv, new ShotConfig(), new com.benchwarmer.tracking.BallTracker.Config());
     }

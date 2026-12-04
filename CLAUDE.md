@@ -325,6 +325,11 @@ Don't start a phase until the previous one runs on the real phone.
 - Commands: `gradlew testDebugUnitTest --tests *SimRulesReportTest [-Dsim.sessions=N -Dsim.shots=M]`, `--tests *SimCalibrationReportTest`, `--tests *SimExportTest -Dsim.out=<folder>` (exports to git-ignored `ml/data/`).
 - **Not done:** the make/miss classifier itself (features + Colab training + Java inference), calibration against real phone sessions, no rule changes yet (don't retune from simulation alone).
 
+**2026-12-05 — first trained make/miss model (background only; plan item 4, stage 1)** – docs in `docs/makemiss_model.md`. 113 unit tests pass (3 skipped on purpose), replay 4/4.
+- `shots/ShotFeatures` (46 rim-relative numbers per finished attempt, incl. the rules' verdict/reason and the camera tag), `shots/MakeMissModel` (60 small decision trees in plain Java; numbers in the generated `MakeMissModelData.java`), `ShotSession` attaches `ShotEvent.modelMakeProbability` and the recorder writes `,model=0.93` on the `#shot` line. **The app's verdict is still the rules'.**
+- Trained on SIMULATED sessions only (`FeatureExportTest` → `ml/data/features.csv` (git-ignored) → `ml/scripts/train_makemiss.py`; needs scikit-learn, installed with pip on the dev PC). Simulated results: rules 89.5 % vs model 96.6 % (5-fold CV by session); leave-one-placement-out: model 94.3–97.7 % vs rules 86.9–92.6 %; fresh Java sessions 95.5–96.5 % vs 88.6–90.1 %. Real test videos: same counts as the truth (weak evidence: 38 shots). The Java model reproduces scikit-learn exactly (golden-example test).
+- **Not proven on real courts.** Takes over only after real sessions (labels via "Fix last", ≥ ~150 shots per placement) show it beats the rules on whole sessions it never saw. The model judges only shots the rules noticed.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.
