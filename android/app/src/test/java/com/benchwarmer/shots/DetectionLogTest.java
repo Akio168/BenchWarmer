@@ -63,6 +63,28 @@ public class DetectionLogTest {
     }
 
     @Test
+    public void writesCameraTag_shotAndLabelLines() throws IOException {
+        StringWriter sw = new StringWriter();
+        DetectionLog log = new DetectionLog(sw, 1280, 960, "m.tflite", CameraPosition.SIDELINE.tag());
+        log.shot(new ShotEvent(true, 13.5, 14.2, "dropped through the rim"));
+        log.label(13.5, DetectionLog.Label.MISS);
+        String[] lines = sw.toString().split("\n");
+        assertEquals("#source=phone,width=1280,height=960,model=m.tflite,camera=sideline", lines[0]);
+        assertEquals("#shot,13.500,14.200,MAKE,dropped through the rim", lines[2]);
+        assertEquals("#label,13.500,MISS", lines[3]);
+    }
+
+    @Test
+    public void cameraPosition_cyclesAndParses() {
+        assertEquals(CameraPosition.SIDELINE, CameraPosition.BEHIND.next());
+        assertEquals(CameraPosition.CENTER, CameraPosition.SIDELINE.next());
+        assertEquals(CameraPosition.BEHIND, CameraPosition.CENTER.next());
+        assertEquals(CameraPosition.CENTER, CameraPosition.fromTag("center"));
+        assertEquals(CameraPosition.BEHIND, CameraPosition.fromTag("garbage"));
+        assertEquals(CameraPosition.BEHIND, CameraPosition.fromTag(null));
+    }
+
+    @Test
     public void writesHeaderMarkerAndOnlyKnownClasses() throws IOException {
         StringWriter sw = new StringWriter();
         DetectionLog log = new DetectionLog(sw, 640, 480, "m.tflite");
@@ -70,7 +92,7 @@ public class DetectionLogTest {
                 new Detection(0, "ball", 0.8f, 1, 2, 3, 4),
                 new Detection(5, "car", 0.9f, 1, 2, 3, 4)), true);
         String[] lines = sw.toString().split("\n");
-        assertEquals("#source=phone,width=640,height=480,model=m.tflite", lines[0]);
+        assertEquals("#source=phone,width=640,height=480,model=m.tflite,camera=unknown", lines[0]);
         assertEquals("0,1.500,-1,0,0,0,0,0,1", lines[2]);
         assertEquals("0,1.500,0,0.8000,1.0,2.0,3.0,4.0", lines[3]);
         assertEquals(4, lines.length);                         // "car" is not written

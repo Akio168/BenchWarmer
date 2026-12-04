@@ -42,6 +42,24 @@ public final class BallTracker {
         public double measurementNoisePx = 4;
         public double initVelocityStd = 1000;
         public double initAccelerationStd = 3000;
+
+        /**
+         * The numbers above are in pixels of a 640-pixel-wide frame. For a bigger frame (e.g. 1280) the
+         * settings measured in pixels are scaled with it, so the tracker behaves the same at any
+         * resolution (distances scale by s; the jerk noise is a variance per second^5 of distance,
+         * so it scales by s²). In simulation the unscaled tracker gave the same verdicts at 1280 too
+         * (ShotSessionTest.sameShotAtDoubleResolution...), so this is a safeguard, not a proven fix.
+         */
+        public static Config forFrameWidth(int widthPx) {
+            double s = widthPx / 640.0;
+            Config c = new Config();
+            c.minGatePx *= s;
+            c.measurementNoisePx *= s;
+            c.initVelocityStd *= s;
+            c.initAccelerationStd *= s;
+            c.jerkNoise *= s * s;
+            return c;
+        }
     }
 
     private final Config cfg;

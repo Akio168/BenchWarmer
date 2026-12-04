@@ -106,6 +106,104 @@ public class ShotSessionTest {
         assertTrue(events.get(0).made);
     }
 
+    // ---- User corrections (tap "Fix last shot") -------------------------------------------------
+
+    /** A session that has just seen one clean make (so: 1 / 1). */
+    private static ShotSession sessionAfterOneMake() {
+        BallPathSim sim = new BallPathSim(150, 380).hold(1.0).shotThrough(100, RIM_CX, RIM_LINE, 0.6);
+        ShotSession session = new ShotSession();
+        for (BallPathSim.Frame f : sim.frames) {
+            List<Detection> dets = listOf(RIM);
+            if (f.y < 480) dets.add(BallPathSim.ball(f.x, f.y, 0.8f));
+            session.update(f.t, dets);
+        }
+        assertEquals(1, session.attempts());
+        assertEquals(1, session.makes());
+        return session;
+    }
+
+    @Test
+    public void flipLastShot_changesMakeToMiss_andBackAgain() {
+        ShotSession s = sessionAfterOneMake();
+        ShotEvent fixed = s.flipLastShot();
+        assertFalse(fixed.made);
+        assertEquals(1, s.attempts());
+        assertEquals(0, s.makes());
+        assertFalse(s.snapshot().lastShot.made);
+        assertTrue(s.flipLastShot().made);                      // second tap flips it back
+        assertEquals(1, s.makes());
+    }
+
+    @Test
+    public void discardLastShot_removesItFromTheScore_andOnlyOnce() {
+        ShotSession s = sessionAfterOneMake();
+        assertTrue(s.discardLastShot().made);
+        assertEquals(0, s.attempts());
+        assertEquals(0, s.makes());
+        assertEquals(null, s.discardLastShot());                // nothing left to discard
+        assertEquals(null, s.flipLastShot());
+    }
+
+    @Test
+    public void corrections_doNothingBeforeTheFirstShot() {
+        ShotSession s = new ShotSession();
+        assertEquals(null, s.flipLastShot());
+        assertEquals(null, s.discardLastShot());
+        assertEquals(0, s.attempts());
+    }
+
+    @Test
+    public void shotsAreStillCountedAfterACorrection() {
+        ShotSession s = sessionAfterOneMake();
+        s.flipLastShot();                                       // 0 / 1
+        BallPathSim second = new BallPathSim(150, 380).shotThrough(100, RIM_CX, RIM_LINE, 0.6);
+        double offset = 10;                                     // well after the first shot (seconds)
+        ShotEvent last = null;
+        for (BallPathSim.Frame f : second.frames) {
+            List<Detection> dets = listOf(RIM);
+            if (f.y < 480) dets.add(BallPathSim.ball(f.x, f.y, 0.8f));
+            ShotEvent e = s.update(f.t + offset, dets);
+            if (e != null) last = e;
+        }
+        assertTrue(String.valueOf(last), last != null && last.made);
+        assertEquals(2, s.attempts());
+        assertEquals(1, s.makes());                             // the corrected miss + the new make
+    }
+
+    // ---- Bigger frames (1280 wide) ---------------------------------------------------------------
+
+    private static Detection scaled(Detection d, double k) {
+        return new Detection(d.classId, d.label, d.score, (float) (d.left * k), (float) (d.top * k),
+                (float) (d.right * k), (float) (d.bottom * k));
+    }
+
+    @Test
+    public void sameShotAtDoubleResolution_givesTheSameVerdicts() {
+        for (long seed = 1; seed <= 10; seed++) {
+            for (int kind = 0; kind < 2; kind++) {              // 0 = make, 1 = short miss
+                BallPathSim sim = new BallPathSim(150, 380).hold(1.0);
+                if (kind == 0) sim.shotThrough(100, RIM_CX, RIM_LINE, 0.5);
+                else sim.shotThrough(110, 375, RIM_LINE, 0.6);
+                sim.dropRandom(0.2, seed);
+                ShotSession small = new ShotSession();
+                ShotSession big = new ShotSession();
+                big.setFrameWidth(1280);
+                List<ShotEvent> a = new ArrayList<>(), b = new ArrayList<>();
+                for (BallPathSim.Frame f : sim.frames) {
+                    List<Detection> d1 = listOf(RIM);
+                    if (f.visible && f.y < 480) d1.add(BallPathSim.ball(f.x, f.y, 0.8f));
+                    List<Detection> d2 = new ArrayList<>();
+                    for (Detection d : d1) d2.add(scaled(d, 2));
+                    ShotEvent e1 = small.update(f.t, d1), e2 = big.update(f.t, d2);
+                    if (e1 != null) a.add(e1);
+                    if (e2 != null) b.add(e2);
+                }
+                assertEquals("seed " + seed + " kind " + kind, a.toString(), b.toString());
+                assertEquals("seed " + seed + " kind " + kind, 1, b.size());
+            }
+        }
+    }
+
     private static List<Detection> listOf(Detection d) {
         List<Detection> l = new ArrayList<>();
         l.add(d);

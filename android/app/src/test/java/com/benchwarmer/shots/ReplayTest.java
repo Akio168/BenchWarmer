@@ -43,6 +43,7 @@ public class ReplayTest {
         final String name;
         final List<ShotEvent> events = new ArrayList<>();
         int frames, framesWithBall, framesWithRim;
+        String camera;                           // camera position tag of a phone recording, else null
 
         Result(String name) { this.name = name; }
 
@@ -115,10 +116,30 @@ public class ReplayTest {
         return out;
     }
 
+    /** A value from the "#key=value,key=value" first line of a CSV, or null if it isn't there. */
+    static String headerValue(File csv, String key) throws IOException {
+        try (BufferedReader r = new BufferedReader(new FileReader(csv))) {
+            String header = r.readLine();
+            if (header == null) return null;
+            for (String part : header.replace("#", "").split(",")) {
+                String[] kv = part.split("=", 2);
+                if (kv.length == 2 && kv[0].trim().equals(key)) return kv[1].trim();
+            }
+        }
+        return null;
+    }
+
     static Result replay(File csv) throws IOException {
         String name = csv.getName().replace(".csv", "");
         Result res = new Result(name);
         ShotSession session = new ShotSession();          // the exact class the app uses
+        // Phone recordings can be 1280 px wide: the tracker's pixel settings are for 640 (the app does
+        // the same call). The Colab CSVs keep the old behaviour - they were tuned without it.
+        if ("phone".equals(headerValue(csv, "source"))) {
+            String width = headerValue(csv, "width");
+            if (width != null) session.setFrameWidth(Integer.parseInt(width));
+            res.camera = headerValue(csv, "camera");
+        }
         for (Frame f : allProcessedFrames(csv, readDetections(csv))) {
             res.frames++;
             if (!f.balls.isEmpty()) res.framesWithBall++;
@@ -167,9 +188,9 @@ public class ReplayTest {
                 verdict = String.format(Locale.US, "  expected %d/%d  %s", truth[0], truth[1], ok ? "OK" : "WRONG");
             }
             report.append(String.format(Locale.US,
-                    "%-30s frames %4d  ball in %3.0f%%  rim in %3.0f%%  → makes %d, misses %d%s%n",
+                    "%-30s frames %4d  ball in %3.0f%%  rim in %3.0f%%  → makes %d, misses %d%s%s%n",
                     r.name, r.frames, 100.0 * r.framesWithBall / r.frames, 100.0 * r.framesWithRim / r.frames,
-                    r.makes(), r.misses(), verdict));
+                    r.makes(), r.misses(), verdict, r.camera == null ? "" : "  [camera: " + r.camera + "]"));
             for (ShotEvent e : r.events) report.append("      ").append(e).append('\n');
         }
         report.append(String.format(Locale.US, "Labelled videos fully correct: %d / %d%n", correctVideos, labelled));

@@ -4,8 +4,11 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.util.Log;
 
+import com.benchwarmer.camera.ClipSaver;
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.DetectionLog;
+import com.benchwarmer.shots.ShotDetector;
 import com.benchwarmer.shots.ShotEvent;
 import com.benchwarmer.shots.ShotSession;
 
@@ -25,6 +28,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Runs the YOLO detector (and optionally the pose model) on each frame, feeds the detections
@@ -87,15 +91,17 @@ public final class VisionPipeline implements AutoCloseable {
         public final PoseResult pose; // null if pose is off or nobody found
         public final String hud;
         public final ShotSession.Snapshot shots;   // score, tracked ball, locked rim
+        public final String userEdit;              // message when the user's "fix last shot" was applied in this frame, else null
 
         FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud,
-                    ShotSession.Snapshot shots) {
+                    ShotSession.Snapshot shots, String userEdit) {
             this.frameWidth = w;
             this.frameHeight = h;
             this.detections = detections;
             this.pose = pose;
             this.hud = hud;
             this.shots = shots;
+            this.userEdit = userEdit;
         }
     }
 
@@ -137,11 +143,29 @@ public final class VisionPipeline implements AutoCloseable {
      * app's own storage - no permission needed. Fetch them with:
      *   adb pull /sdcard/Android/data/com.benchwarmer/files/sessions
      * ~3 MB per 20 minutes.
+     *
+     * Next to each CSV (session_X.csv) there is a folder session_X_frames/ with clean JPEG pictures
+     * (RECORD_FRAMES): a few seconds around every shot attempt plus about one picture per second
+     * otherwise - for labelling shots and for training the v3 detector. Roughly 100-150 MB per 20 minutes
+     * (to be verified on court).
      */
     public static final boolean RECORD_SESSIONS = true;
+    public static final boolean RECORD_FRAMES = true;
     private DetectionLog recorder;      // null until the first frame of a session (or if it failed)
+    private ClipSaver clips;            // clean pictures; null when off or failed
     private String recorderFile = "";
     private boolean recorderFailed;
+
+    // Where the phone stands (set by the UI, written into every recording) and the size of the
+    // frames the current session started with. A change of either starts a new session.
+    private volatile CameraPosition cameraPosition = CameraPosition.BEHIND;
+    private CameraPosition sessionCamera = null;
+    private int sessionFrameW = -1, sessionFrameH = -1;
+
+    // "Fix last shot" taps from the UI thread, applied on the analysis thread before the next frame.
+    private static final int EDIT_NONE = 0, EDIT_FLIP = 1, EDIT_DISCARD = 2;
+    private final AtomicInteger pendingEdit = new AtomicInteger(EDIT_NONE);
+
     private final MovingAverage detPreMs = new MovingAverage(0.1);
     private final MovingAverage detInferMs = new MovingAverage(0.1);
     private final MovingAverage detPostMs = new MovingAverage(0.1);
@@ -218,6 +242,21 @@ public final class VisionPipeline implements AutoCloseable {
         resetRequested = true;
     }
 
+    /** UI thread: where the phone stands. A change starts a new session (score 0/0, new files). */
+    public void setCameraPosition(CameraPosition position) {
+        cameraPosition = position;
+    }
+
+    /** UI thread: the app got the last shot wrong - flip MAKE and MISS. Applied on the next frame. */
+    public void requestFlipLastShot() {
+        pendingEdit.set(EDIT_FLIP);
+    }
+
+    /** UI thread: the last "shot" was not a shot at all - take it out of the score. */
+    public void requestDiscardLastShot() {
+        pendingEdit.set(EDIT_DISCARD);
+    }
+
     /** Called from the UI thread (button tap). Takes effect on the next frame. */
     public void cyclePose() {
         requestedPose = (requestedPose + 1) % poseOptions.size();
@@ -275,18 +314,30 @@ public final class VisionPipeline implements AutoCloseable {
         // Shot tracking: same ShotSession class the real-video replay test checks.
         int uprightW = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
         int uprightH = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
-        if (resetRequested) {
-            resetRequested = false;
+        // A new session starts when the user presses Reset, changes the camera position, or the frame
+        // size changes (resolution switch): score back to 0/0 and a fresh set of recording files.
+        CameraPosition camera = cameraPosition;
+        boolean newSession = resetRequested || camera != sessionCamera
+                || uprightW != sessionFrameW || uprightH != sessionFrameH;
+        resetRequested = false;
+        if (newSession) {
+            if (uprightW != sessionFrameW) shotSession.setFrameWidth(uprightW);   // tracker settings are in 640-px units
             shotSession.reset();
             closeRecorder();                        // the next frame starts a new file
-            Log.i(TAG, "Shot session reset");
+            sessionCamera = camera;
+            sessionFrameW = uprightW;
+            sessionFrameH = uprightH;
+            Log.i(TAG, "New shot session: camera=" + camera.tag() + ", frames " + uprightW + "x" + uprightH);
         }
+        String userEdit = applyPendingEdit();
         double t = timestampMs / 1000.0;
         ShotEvent shot = shotSession.update(t, detections, cameraMoving);
         if (shot != null) {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
-        record(t, detections, cameraMoving, shot, uprightW, uprightH);
+        ShotSession.Snapshot snapshot = shotSession.snapshot();
+        record(frame, rotation, t, detections, cameraMoving, shot,
+                snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
 
         totalMs.add((System.nanoTime() - start) / 1e6 + convertMillis);
         String hud = buildHud(uprightW, uprightH, analysisFps);
@@ -294,7 +345,32 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, hud.replace("\n", " | "));
         }
         return new FrameResult(uprightW, uprightH, detections,
-                pose != null ? lastPose : null, hud, shotSession.snapshot());
+                pose != null ? lastPose : null, hud, snapshot, userEdit);
+    }
+
+    /** Applies the user's "fix last shot" tap, if any. Returns a message for the screen, or null. */
+    private String applyPendingEdit() {
+        int edit = pendingEdit.getAndSet(EDIT_NONE);
+        if (edit == EDIT_NONE) return null;
+        if (edit == EDIT_FLIP) {
+            ShotEvent fixed = shotSession.flipLastShot();
+            if (fixed == null) return "No shot to fix yet";
+            logLabel(fixed.attemptTime, fixed.made ? DetectionLog.Label.MAKE : DetectionLog.Label.MISS);
+            return "Last shot corrected → " + (fixed.made ? "MAKE" : "MISS");
+        }
+        ShotEvent removed = shotSession.discardLastShot();
+        if (removed == null) return "No shot to remove";
+        logLabel(removed.attemptTime, DetectionLog.Label.NOSHOT);
+        return "Last shot removed (not a shot)";
+    }
+
+    private void logLabel(double attemptTime, DetectionLog.Label label) {
+        if (recorder == null) return;
+        try {
+            recorder.label(attemptTime, label);
+        } catch (IOException e) {
+            Log.e(TAG, "Could not write the label", e);
+        }
     }
 
     /** (Re)loads models if the user tapped a button since the last frame. */
@@ -379,12 +455,23 @@ public final class VisionPipeline implements AutoCloseable {
         } else if (recorderFailed) {
             sb.append("\nREC failed (see logcat)");
         }
+        if (clips != null) {
+            sb.append("\nPICS ").append(clips.stats());
+        }
+        if (sessionCamera != null) {
+            sb.append("\nCamera: ").append(sessionCamera.label());
+        }
         return sb.toString();
     }
 
-    /** Writes this frame to the session recording, opening a new file at the start of a session. */
-    private void record(double t, List<Detection> detections, boolean cameraMoving, ShotEvent shot,
-                        int frameW, int frameH) {
+    /**
+     * Writes this frame to the session recording (detections CSV + clean pictures), opening new
+     * files at the start of a session.
+     *
+     * @param shotActive true while the shot detector follows an attempt (the pictures around it are kept)
+     */
+    private void record(Bitmap frame, int rotation, double t, List<Detection> detections, boolean cameraMoving,
+                        ShotEvent shot, boolean shotActive, int frameW, int frameH) {
         if (!RECORD_SESSIONS || recorderFailed) return;
         try {
             if (recorder == null) {
@@ -393,15 +480,25 @@ public final class VisionPipeline implements AutoCloseable {
                 File dir = context.getExternalFilesDir("sessions");
                 if (dir == null) throw new IOException("shared storage not available");
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("can't create " + dir);
-                recorderFile = "session_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv";
+                String base = "session_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+                recorderFile = base + ".csv";
                 File file = new File(dir, recorderFile);
                 DetectorOption opt = detectorOptions.get(loadedDetector);
                 recorder = new DetectionLog(new BufferedWriter(new FileWriter(file)), frameW, frameH,
-                        opt.asset == null ? "none" : opt.asset);
+                        opt.asset == null ? "none" : opt.asset, sessionCamera.tag());
                 Log.i(TAG, "Recording session to " + file.getAbsolutePath());
+                if (RECORD_FRAMES) {
+                    try {
+                        clips = new ClipSaver(new File(dir, base + "_frames"), frameW, frameH);
+                    } catch (IOException e) {
+                        Log.e(TAG, "Clean pictures are off (the detections are still recorded)", e);
+                    }
+                }
             }
+            int index = recorder.frames();          // this frame's number in the CSV (read BEFORE writing it)
             recorder.frame(t, detections, cameraMoving);
             if (shot != null) recorder.shot(shot);
+            if (clips != null) clips.onFrame(frame, rotation, index, t, shotActive);
         } catch (IOException e) {
             Log.e(TAG, "Session recording failed, turning it off", e);
             recorderFailed = true;
@@ -410,6 +507,10 @@ public final class VisionPipeline implements AutoCloseable {
     }
 
     private void closeRecorder() {
+        if (clips != null) {
+            clips.close();                          // finishes the pictures still being written
+            clips = null;
+        }
         if (recorder == null) return;
         try {
             recorder.close();                       // also flushes the last frames to disk

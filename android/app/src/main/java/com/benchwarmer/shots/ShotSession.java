@@ -64,7 +64,7 @@ public final class ShotSession {
     }
 
     private final RimTracker rimTracker = new RimTracker();
-    private final BallTracker ballTracker = new BallTracker();
+    private BallTracker ballTracker = new BallTracker();           // swapped by setFrameWidth()
     private final ShotDetector detector;
     private final ShotStats stats = new ShotStats();
     private final Deque<TrackPoint> trail = new ArrayDeque<>();   // in steady (reference) coordinates
@@ -154,6 +154,44 @@ public final class ShotSession {
 
     private static TrackPoint shift(TrackPoint p, double dx, double dy) {
         return new TrackPoint(p.t, p.x + dx, p.y + dy, p.vx, p.vy, p.size, p.measured);
+    }
+
+    /**
+     * Tells the session how wide the camera frames are, so the ball tracker's pixel settings (written
+     * for 640-pixel-wide frames) are scaled to match. Call it before the first frame, or when the
+     * resolution changes (then also {@link #reset()}). Not needed for 640-wide frames.
+     */
+    public void setFrameWidth(int widthPx) {
+        ballTracker = new BallTracker(BallTracker.Config.forFrameWidth(widthPx));
+    }
+
+    /**
+     * The user says the app got the most recent shot wrong: flips MAKE ↔ MISS and fixes the score.
+     * Only the latest shot can be corrected. Calling it again flips it back.
+     *
+     * @return the corrected shot, or null if there is no shot to correct
+     */
+    public ShotEvent flipLastShot() {
+        if (lastShot == null) return null;
+        ShotEvent old = lastShot;
+        stats.undo(old);
+        lastShot = new ShotEvent(!old.made, old.attemptTime, old.resultTime, "corrected by user");
+        stats.add(lastShot);
+        return lastShot;
+    }
+
+    /**
+     * The user says the most recent "shot" wasn't a shot at all (e.g. a pass or a ball toss over the
+     * rim): takes it out of the score.
+     *
+     * @return the shot that was removed, or null if there is none
+     */
+    public ShotEvent discardLastShot() {
+        if (lastShot == null) return null;
+        ShotEvent old = lastShot;
+        stats.undo(old);
+        lastShot = null;
+        return old;
     }
 
     /** Starts a new session: score back to 0/0, rim and ball forgotten. */

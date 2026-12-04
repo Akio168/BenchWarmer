@@ -47,36 +47,68 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Bottom row: switch detector / switch pose (benchmarking) and reset the shot session.
-         The three buttons share the width equally (a ConstraintLayout "chain"). -->
-    <Button
-        android:id="@+id/detectorButton"
+    <!-- Bottom row. A horizontal LinearLayout where every button has layout_weight="1" shares the
+         width equally.
+           YOLO / Pose : switch model / pose setting (benchmarking)
+           Cam         : where the phone stands (behind-side / sideline / center); changing it starts a new session
+           Res         : camera resolution 640 or 1280 pixels wide (1280 for the far-away center position)
+           Fix last    : tap = flip MAKE/MISS of the last shot, long-press = "that was not a shot"
+           Reset       : new session, score 0/0 -->
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        android:text="Switch YOLO"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/poseButton"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <Button
-        android:id="@+id/poseButton"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        android:text="Switch pose"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@id/resetButton"
-        app:layout_constraintStart_toEndOf="@id/detectorButton" />
-
-    <Button
-        android:id="@+id/resetButton"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        android:text="Reset score"
+        android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/poseButton" />
+        app:layout_constraintStart_toStartOf="parent">
+
+        <Button
+            android:id="@+id/detectorButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="YOLO" />
+
+        <Button
+            android:id="@+id/poseButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Pose" />
+
+        <Button
+            android:id="@+id/cameraButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Cam" />
+
+        <Button
+            android:id="@+id/resButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Res" />
+
+        <Button
+            android:id="@+id/fixButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Fix last" />
+
+        <Button
+            android:id="@+id/resetButton"
+            style="@style/BottomButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Reset" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
