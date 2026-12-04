@@ -28,7 +28,7 @@ merges them, and saves one zip to Google Drive for `02_train`.
    (If you skip this, the notebook asks for the key in a hidden input box.)
 3. Runtime → **Run all**.
 
-Re-runnable: downloads already on Drive are reused. Licences: every source is credited in
+Re-runnable: downloads stay on the Colab machine (local disk) for the session, the final zip goes to Drive. Licences: every source is credited in
 `ATTRIBUTION.txt` inside the dataset (CC BY 4.0 requires attribution).
 """)
 
@@ -39,7 +39,10 @@ drive.mount('/content/drive')
 
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
-RAW_DIR    = f'{DRIVE_ROOT}/datasets/raw'          # one folder per downloaded source
+# The raw downloads go to Colab's LOCAL disk, not Drive: Drive is very slow for thousands of small
+# files (the merge step took > 30 min reading them from there). Roboflow's download is quick, and only
+# the final merged zip (one big file, fast) is written to Drive.
+RAW_DIR    = '/content/raw'                        # one folder per downloaded source
 DATASET_NAME = 'bw_ballrimperson_v2'               # v1 was 'bw_ballrim_v1' (ball + rim only)
 OUT_ZIP    = f'{DRIVE_ROOT}/datasets/{DATASET_NAME}.zip'
 WORK       = f'/content/{DATASET_NAME}'            # merged dataset is built here (fast local disk)
@@ -112,7 +115,7 @@ def fallback_map(name):
 """)
 
 code(r"""
-# 4. Download every source (skipped if it is already on Drive).
+# 4. Download every source to local disk (skipped if already downloaded in this Colab session).
 import glob
 from roboflow import Roboflow
 rf = Roboflow(api_key=API_KEY)
@@ -137,7 +140,7 @@ for src in SOURCES:
         ver = src['version'] or latest_version_number(project)
         folder = f"{RAW_DIR}/{src['project']}-v{ver}"
         if glob.glob(f'{folder}/data.yaml'):
-            print(f'✓ already on Drive: {name} v{ver}')
+            print(f'✓ already downloaded (this Colab session): {name} v{ver}')
         else:
             print(f'↓ downloading {name} v{ver} ...')
             project.version(ver).download('yolov8', location=folder, overwrite=True)
@@ -237,7 +240,10 @@ for src, folder, remap in plans:
     keep_bg = int(len(labeled) * MAX_BACKGROUND_FRACTION)
     background = random.sample(background, min(keep_bg, len(background)))
 
-    for split, img, lines in labeled + background:
+    to_copy = labeled + background
+    for n_done, (split, img, lines) in enumerate(to_copy, 1):
+        if n_done % 1000 == 0:
+            print(f"   ... {n_done} / {len(to_copy)} images copied", flush=True)
         base = f"{prefix}_{os.path.splitext(os.path.basename(img))[0]}"
         ext = os.path.splitext(img)[1].lower()
         shutil.copy(img, f'{WORK}/images/{split}/{base}{ext}')
