@@ -100,3 +100,29 @@ Phone cool (thermal 0), charging over USB, single ~14 s samples.
 
 Live check (phone filming a basketball video on a monitor): ball 86%, rim 90% boxed correctly;
 ball inside the net was not detected (occluded) – relevant for Phase 3 make logic.
+
+## 2026-12-05 — v2 detector (ball, rim, person) and the two-detector set-up
+
+**v2 accuracy (test set, 637 images, same ball/rim labels as v1)** – PyTorch / INT8 .tflite from `03_export`:
+
+| model | ball mAP50 / recall | rim mAP50 | person mAP50 / recall |
+|---|---|---|---|
+| v1 320 (PyTorch) | 0.832 / 0.760 | 0.994 | – |
+| v1 320 INT8 | 0.821 / 0.762 | 0.994 | – |
+| v2 320 (PyTorch) | 0.679 / 0.650 | 0.989 | 0.965 / 0.933 |
+| v2 320 INT8 | 0.677 / 0.654 | 0.988 | 0.962 / 0.934 |
+| v2 256 INT8 | 0.621 / 0.598 | 0.978 | 0.956 / 0.919 |
+
+v2 loses 15 points of ball mAP50 against v1 → **not used as the main detector**. Plan: v1 (ball, rim) every frame; v2 only for
+PEOPLE about 3 times a second, and only when needed (a court calibration exists, pose is on, or the "persons" benchmark extra).
+
+**Cost of the second detector** (Redmi Note 13, phone at thermal SEVERE during both runs, so throttled; 640x480, pose off):
+
+| set-up | FPS | total per frame |
+|---|---|---|
+| v1 320 INT8 GPU+CPU only (default) | 16.3 | 57 ms |
+| + stock COCO 320 INT8 on CPU as person detector, every 4th frame | 12.4 | 75 ms (the person model needs ~70 ms per run) |
+
+The 256-px v2 file should be about half the time per run (CPU, 17.7 vs 21.7 ms on a Colab CPU in the export run) – **to be measured
+on the phone** once `yolo26n_256_ballrimperson_v2_int8.tflite` is copied into `assets/`. Re-measure when the phone is cool.
+

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Content of the Settings dialog. Each button cycles to the next choice; the caption says what it does. -->
+<!-- Content of the Settings dialog. Each button cycles to the next choice (or starts something); the caption says what it does.
+     Order: what a normal user needs first, the benchmarking switches last. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
@@ -19,10 +20,33 @@
             android:layout_height="wrap_content" />
 
         <TextView
-            android:id="@+id/captionCamera"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Where the phone stands. Starts a new session."
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/settingCalibrate"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="For the shot map: tap the key corners on a frozen picture. Lost when the camera position or picture size changes."
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/settingCourt"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="The lines on your court: rectangular key (FIBA since 2010), trapezoid key (older), NBA / US."
             android:textSize="12sp" />
 
         <Button
@@ -60,31 +84,6 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="Body skeleton; off saves heat."
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/settingCalibrate"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Tap the key corners on a frozen picture. Needed for the shot map. Lost when the camera position or picture size changes."
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/settingCourt"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:text="The lines on your court: rectangular key (FIBA since 2010), trapezoid key (older courts) or NBA / US."
             android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

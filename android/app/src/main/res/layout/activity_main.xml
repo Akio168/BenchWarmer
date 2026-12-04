@@ -53,6 +53,7 @@
     <!-- Bottom bar: three big buttons.
            Fix last     : tap = flip MAKE/MISS of the last shot, hold = "that was not a shot"
            End session  : shows the summary (shots, accuracy, time, best streak)
+           Shot map     : the court with the located shots (needs a court calibration and a person detector)
            Settings     : camera position, resolution and the benchmark switches (YOLO, pose) -->
     <LinearLayout
         android:id="@+id/bottomBar"
@@ -81,6 +82,14 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="End session" />
+
+        <Button
+            android:id="@+id/mapButton"
+            style="@style/PrimaryAction"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Shot map" />
 
         <Button
             android:id="@+id/settingsButton"
