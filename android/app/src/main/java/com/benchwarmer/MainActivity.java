@@ -170,6 +170,7 @@ public class MainActivity extends AppCompatActivity {
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
         findViewById(R.id.endButton).setOnClickListener(v -> showSessionSummary());
+        findViewById(R.id.mapButton).setOnClickListener(v -> showShotMap());
         findViewById(R.id.settingsButton).setOnClickListener(v -> showSettings());
         if (!prefs.getBoolean(PREF_HINT_FIX, false)) {         // one-time tip: the long-press is easy to miss
             prefs.edit().putBoolean(PREF_HINT_FIX, true).apply();
@@ -316,6 +317,7 @@ public class MainActivity extends AppCompatActivity {
      * An "Intent" is Android's message for starting a screen; "extras" are values attached to it.
      */
     private void applyBenchmarkExtras(Intent intent) {
+        if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
         if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
             pipeline.selectOptions(intent.getIntExtra("detector", -1), intent.getIntExtra("pose", -1));
         }

@@ -188,6 +188,23 @@ public final class VisionPipeline implements AutoCloseable {
     private final Deque<ShotLocator.TimedBox> shooterBoxes = new ArrayDeque<>();   // recent boxes of the shooter (raw frame coordinates)
     private final List<ShotMapStats.Spot> shotSpots = new ArrayList<>();           // one entry per counted shot (null = position unknown)
 
+    // Second detector, only for PEOPLE, run a few times a second. It runs only when someone needs people (a court
+    // calibration exists, pose is on, or forcePersons for benchmarking), so the default load is unchanged.
+    private static final int PERSON_EVERY_N_FRAMES = 5;                              // about 3 times a second at 15 FPS
+    private static final double PERSON_SHOW_SECONDS = 0.6;                           // keep drawing the last boxes this long
+    private YoloDetector personDetector;                                             // analysis thread only
+    private String personAsset = "";
+    private boolean personLoadTried;
+    private List<Detection> lastPersons = Collections.emptyList();
+    private double lastPersonT = Double.NEGATIVE_INFINITY;
+    private final MovingAverage personMs = new MovingAverage(0.1);
+    private volatile boolean forcePersons;
+
+    /** For benchmarking (adb extra "persons"): run the person detector even without a calibration. */
+    public void setForcePersons(boolean on) {
+        forcePersons = on;
+    }
+
     /** UI thread: the court calibration (taps in steady coordinates), or null. Ignored if its frame size differs from the camera's. */
     public void setCalibration(CourtCalibration c) {
         calibration = c;
@@ -256,9 +273,11 @@ public final class VisionPipeline implements AutoCloseable {
         detectorOptions.add(new DetectorOption(null, null));
         // Start with the fastest setting from docs/benchmarks.md (2026-11-10): yolo26n INT8 with
         // the GPU backend (runs as GPU+CPU), plus pose on the GPU every 3rd frame → ~15 FPS.
-        // Prefer our own model: v2 (ball, rim, person), else v1 (ball, rim); else stock COCO.
-        requestedDetector = findDetector("yolo26n_320_ballrimperson", YoloDetector.Backend.GPU);
-        if (requestedDetector < 0) requestedDetector = findDetector("yolo26n_320_ballrim", YoloDetector.Backend.GPU);
+        // The MAIN detector (every frame) finds the ball and the rim: prefer v1 (ball, rim only), because v2 (ball, rim, person)
+        // misses more balls (ball recall 0.65 vs 0.76). People are found by a second detector a few times a second (see
+        // personDetector). If only v2 exists it becomes the main detector; else the stock COCO model.
+        requestedDetector = findDetectorExcluding("yolo26n_320_ballrim", "ballrimperson", YoloDetector.Backend.GPU);
+        if (requestedDetector < 0) requestedDetector = findDetector("yolo26n_320_ballrimperson", YoloDetector.Backend.GPU);
         if (requestedDetector < 0) requestedDetector = findDetector("yolo26n_320_int8", YoloDetector.Backend.GPU);
         if (requestedDetector < 0) requestedDetector = findDetector("int8", YoloDetector.Backend.GPU);
         if (requestedDetector < 0) requestedDetector = 0;
@@ -301,6 +320,15 @@ public final class VisionPipeline implements AutoCloseable {
         for (int i = 0; i < detectorOptions.size(); i++) {
             DetectorOption o = detectorOptions.get(i);
             if (o.asset != null && o.asset.contains(namePart) && o.backend == backend) return i;
+        }
+        return -1;
+    }
+
+    /** Like {@link #findDetector}, but the file name must NOT contain {@code exclude} ("ballrim" also matches "ballrimperson"). */
+    private int findDetectorExcluding(String namePart, String exclude, YoloDetector.Backend backend) {
+        for (int i = 0; i < detectorOptions.size(); i++) {
+            DetectorOption o = detectorOptions.get(i);
+            if (o.asset != null && o.asset.contains(namePart) && !o.asset.contains(exclude) && o.backend == backend) return i;
         }
         return -1;
     }
@@ -373,6 +401,46 @@ public final class VisionPipeline implements AutoCloseable {
             }
         }
 
+        // People: from the main model if it has a person class, otherwise from the second detector (a few times a second).
+        boolean mainHasPersons = false;
+        if (loadedDetector >= 0 && detectorOptions.get(loadedDetector).asset != null) {
+            for (String l : ModelInfo.labelsForFileName(detectorOptions.get(loadedDetector).asset)) mainHasPersons |= "person".equals(l);
+        }
+        double nowSec = timestampMs / 1000.0;
+        boolean needPersons = calibration != null || forcePersons || (loadedPose >= 0 && poseOptions.get(loadedPose).enabled);
+        List<Detection> displayDetections = detections;                  // what is drawn: main + the last person boxes
+        boolean personsActive = mainHasPersons;
+        if (!mainHasPersons && needPersons) {
+            ensurePersonDetector();
+            if (personDetector != null) {
+                personsActive = true;
+                if (frameCount % PERSON_EVERY_N_FRAMES == 0) {
+                    try {
+                        List<Detection> found = personDetector.detect(frame, rotation, ModelInfo.labelsForFileName(personAsset),
+                                SCORE_THRESHOLD, IOU_THRESHOLD);
+                        List<Detection> onlyPersons = new ArrayList<>();
+                        for (Detection d : found) if ("person".equals(d.label)) onlyPersons.add(d);
+                        lastPersons = onlyPersons;
+                        lastPersonT = nowSec;
+                        personMs.add(personDetector.getLastInferenceMs());
+                        List<Detection> merged = new ArrayList<>(detections);        // this frame's persons also go to the tracker and the recording
+                        merged.addAll(onlyPersons);
+                        detections = merged;
+                    } catch (Exception e) {
+                        Log.e(TAG, "Person detector failed, turning it off", e);
+                        personDetector.close();
+                        personDetector = null;
+                    }
+                }
+                displayDetections = detections;
+                if (nowSec - lastPersonT < PERSON_SHOW_SECONDS && frameCount % PERSON_EVERY_N_FRAMES != 0) {
+                    List<Detection> shown = new ArrayList<>(detections);
+                    shown.addAll(lastPersons);
+                    displayDetections = shown;
+                }
+            }
+        }
+
         // Wait for pose to finish (it must be done before the frame Bitmap is reused).
         if (poseFuture != null) {
             try {
@@ -399,6 +467,7 @@ public final class VisionPipeline implements AutoCloseable {
             shotSession.setCameraPosition(camera);   // the make/miss model uses it as an input
             shooterTracker.reset();
             shooterBoxes.clear();
+            lastPersons = Collections.emptyList();
             synchronized (shotSpots) {
                 shotSpots.clear();
             }
@@ -415,7 +484,7 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
         ShotSession.Snapshot snapshot = shotSession.snapshot();
-        trackShooter(t, detections, snapshot);
+        if (personsActive) trackShooter(t, detections, snapshot);
         if (shot != null) addShotSpot(shot, uprightW, uprightH);
         record(frame, rotation, t, detections, cameraMoving, shot,
                 snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
@@ -433,8 +502,39 @@ public final class VisionPipeline implements AutoCloseable {
         if (frameCount % 30 == 0) {
             Log.i(TAG, hud.replace("\n", " | "));
         }
-        return new FrameResult(uprightW, uprightH, detections,
+        return new FrameResult(uprightW, uprightH, displayDetections,
                 pose != null ? lastPose : null, hud, snapshot, userEdit, snapshotPath, snapOffX, snapOffY);
+    }
+
+    /**
+     * Loads the person detector once. Preference: our v2 model at 256 px (person mAP50 0.956, about half the time of 320),
+     * then v2 at 320, then the stock COCO model (it also detects people, but costs ~70 ms per run on this phone).
+     */
+    private void ensurePersonDetector() {
+        if (personDetector != null || personLoadTried) return;
+        personLoadTried = true;
+        String best = null;
+        int bestRank = -1;                                  // 3 = v2 256, 2 = v2 320, 1 = stock COCO
+        for (DetectorOption o : detectorOptions) {
+            if (o.asset == null || o.backend != YoloDetector.Backend.CPU) continue;
+            int rank = o.asset.contains("ballrimperson") ? (o.asset.contains("_256_") ? 3 : 2)
+                    : (o.asset.contains("yolo26n_320_int8") && !o.asset.contains("ballrim") ? 1 : -1);
+            if (rank > bestRank) {
+                bestRank = rank;
+                best = o.asset;
+            }
+        }
+        if (best == null) {
+            Log.w(TAG, "No person detector in assets/ (need a ballrimperson or stock COCO model)");
+            return;
+        }
+        try {
+            personDetector = YoloDetector.create(context, best, ModelInfo.inputSizeFromFileName(best), YoloDetector.Backend.CPU);
+            personAsset = best;
+            Log.i(TAG, "Person detector: " + best + " → " + personDetector.getActiveAccelerator());
+        } catch (Exception e) {
+            Log.e(TAG, "Could not load the person detector " + best, e);
+        }
     }
 
     /** Follows the people in the picture and remembers the shooter's recent boxes. */
@@ -611,6 +711,9 @@ public final class VisionPipeline implements AutoCloseable {
         if (clips != null) {
             sb.append("\nPICS ").append(clips.stats());
         }
+        if (personDetector != null) {
+            sb.append(String.format(Locale.US, "\nPersons: %s every %d frames, %.1f ms", personAsset, PERSON_EVERY_N_FRAMES, personMs.get()));
+        }
         if (sessionCamera != null) {
             sb.append("\nCamera: ").append(sessionCamera.label());
         }
@@ -689,6 +792,8 @@ public final class VisionPipeline implements AutoCloseable {
         closeRecorder();
         if (detector != null) detector.close();
         detector = null;
+        if (personDetector != null) personDetector.close();
+        personDetector = null;
         final PoseEstimator p = pose;
         pose = null;
         if (p != null) {
