@@ -7,13 +7,25 @@
 
     <style name="Theme.BenchWarmer" parent="Base.Theme.BenchWarmer" />
 
-    <!-- The six buttons in the bottom row: small text and little padding so they all fit in one line. -->
-    <style name="BottomButton" parent="Widget.Material3.Button">
-        <item name="android:layout_margin">4dp</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:minWidth">0dp</item>
+    <!-- The big buttons at the bottom of the shooting screen: easy to hit with a phone on a tripod. -->
+    <style name="PrimaryAction" parent="Widget.Material3.Button">
+        <item name="android:layout_margin">6dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textSize">16sp</item>
         <item name="android:maxLines">1</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
+    </style>
+
+    <style name="TonalAction" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_margin">6dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- A full-width choice button inside the settings dialog. -->
+    <style name="SettingButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:gravity">start|center_vertical</item>
     </style>
 </resources>

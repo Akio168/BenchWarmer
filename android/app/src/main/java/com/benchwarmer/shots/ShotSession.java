@@ -45,10 +45,18 @@ public final class ShotSession {
         public final double secondsSinceLastShot;
         public final ShotDetector.Phase phase;
         public final boolean paused;             // true while the camera is moving too much
+        public final boolean[] recent;           // the last up to 10 results, oldest first (true = make)
+        public final int streak, bestStreak;     // makes in a row now / the best run of the session
+        public final double sessionSeconds;      // time since the first frame of this session
 
         Snapshot(Detection rim, boolean rimLocked, TrackPoint ball, List<TrackPoint> trail, int makes,
                  int attempts, double percent, ShotEvent lastShot, double secondsSinceLastShot,
-                 ShotDetector.Phase phase, boolean paused) {
+                 ShotDetector.Phase phase, boolean paused, boolean[] recent, int streak, int bestStreak,
+                 double sessionSeconds) {
+            this.recent = recent;
+            this.streak = streak;
+            this.bestStreak = bestStreak;
+            this.sessionSeconds = sessionSeconds;
             this.rim = rim;
             this.rimLocked = rimLocked;
             this.ball = ball;
@@ -80,6 +88,7 @@ public final class ShotSession {
     private boolean paused;
     private ShotEvent lastShot;
     private double lastT;
+    private double firstT = Double.NaN;               // time of the first frame of this session
 
     public ShotSession() {
         this(new ShotConfig());
@@ -122,6 +131,7 @@ public final class ShotSession {
             else if ("rim".equals(d.label)) rims.add(d);
         }
         lastT = t;
+        if (Double.isNaN(firstT)) firstT = t;
         paused = cameraMoving;
 
         // Camera offset: updated from every rim detection of the right size. (A rim box half-covered
@@ -170,7 +180,15 @@ public final class ShotSession {
                 Collections.unmodifiableList(screenTrail),
                 stats.makes(), stats.attempts(), stats.percent(), lastShot,
                 lastShot == null ? Double.POSITIVE_INFINITY : lastT - lastShot.resultTime,
-                detector.phase(), paused);
+                detector.phase(), paused, stats.recent(10), stats.currentStreak(), stats.bestStreak(),
+                Double.isNaN(firstT) ? 0 : lastT - firstT);
+    }
+
+    /** A made-up snapshot for looking at the screen design without shooting (see MainActivity "ui_demo"). */
+    public static Snapshot demo() {
+        boolean[] recent = {true, true, false, true, true, true, false, true, true, true};
+        return new Snapshot(null, false, null, Collections.<TrackPoint>emptyList(), 41, 58, 70.7, null,
+                Double.POSITIVE_INFINITY, ShotDetector.Phase.IDLE, false, recent, 3, 9, 1125);
     }
 
     private static TrackPoint shift(TrackPoint p, double dx, double dy) {
@@ -254,6 +272,7 @@ public final class ShotSession {
         stats.reset();
         trail.clear();
         history.clear();
+        firstT = Double.NaN;
         ball = null;
         lastShot = null;
         paused = false;
