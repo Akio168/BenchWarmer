@@ -54,7 +54,8 @@ dependencies {
 
 // Pass -Dreplay.* properties from the gradlew command line into unit tests (used by ReplayTraceTest).
 tasks.withType<Test>().configureEach {
-    listOf("replay.video", "replay.from", "replay.to").forEach { key ->
+    // sim.* are used by the shot simulator (SimRulesReportTest, SimExportTest).
+    listOf("replay.video", "replay.from", "replay.to", "sim.sessions", "sim.shots", "sim.out", "sim.seed").forEach { key ->
         System.getProperty(key)?.let { systemProperty(key, it) }
     }
 }
