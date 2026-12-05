@@ -179,6 +179,7 @@ public class DribbleCounterTest {
     @Test
     public void realBallHeldStillWithASecondBallInView() {
         for (boolean falseHigherScore : new boolean[]{false, true}) {
+          for (double dropout : new double[]{0.0, 0.3}) {
             for (double fps : new double[]{15, 10}) {
                 for (long seed = 1; seed <= 3; seed++) {
                     // dribble 3 s (ends at the top of the path), hold still 1 s, dribble 3 s more
@@ -188,8 +189,11 @@ public class DribbleCounterTest {
                     for (double t = 0; t < 7.0; t += 1.0 / fps) {
                         double ty = t < 3.0 ? t : (t < 4.0 ? 3.0 : t - 1.0);      // time on the dribble path (frozen while held)
                         List<Detection> balls = new ArrayList<>();
-                        balls.add(ballAt(300 + 3.0 * r.nextGaussian(), dribbleY(2.5, ty) + 3.0 * r.nextGaussian(), 0.8f));
-                        fed.add(t);
+                        double rx = 3.0 * r.nextGaussian(), ry = 3.0 * r.nextGaussian();
+                        if (r.nextDouble() >= dropout) {                           // the real ball is detected in this frame
+                            balls.add(ballAt(300 + rx, dribbleY(2.5, ty) + ry, 0.8f));
+                            fed.add(t);
+                        }
                         if (falseHigherScore) balls.add(ballAt(550, 400, 0.95f));
                         else balls.add(ballAt(100, FLOOR_Y, 0.5f));
                         c.update(t, balls);
@@ -205,10 +209,78 @@ public class DribbleCounterTest {
                         }
                         if (before && after) seen++;
                     }
-                    String what = "falseHigher=" + falseHigherScore + " fps=" + fps + " seed=" + seed + " counted=" + c.count() + " seen=" + seen;
-                    assertTrue(what + ": more than really seen", c.count() <= seen);
-                    assertTrue(what + ": too few", c.count() >= seen - 1);
+                    String what = "falseHigher=" + falseHigherScore + " dropout=" + dropout + " fps=" + fps + " seed=" + seed
+                            + " counted=" + c.count() + " seen=" + seen;
+                    if (dropout == 0.0) {
+                        assertTrue(what + ": more than really seen", c.count() <= seen);
+                        assertTrue(what + ": too few", c.count() >= seen - 1);
+                    } else {
+                        // With missing detections "seen" is no exact bound any more (the counter also counts a bounce whose lowest point
+                        // lies in a short gap), so compare with the SAME dribble without any second ball: the second ball must change nothing
+                        // upwards and cost at most one bounce.
+                        int alone = heldStillCount(fps, seed, dropout, false, false);
+                        assertTrue(what + " alone=" + alone + ": the second ball inflated the count", c.count() <= alone);
+                        assertTrue(what + " alone=" + alone + ": the second ball cost too many bounces", c.count() >= alone - 1);
+                    }
                 }
+            }
+          }
+        }
+    }
+
+    /** The held-still scenario of the test above (same random numbers), with or without a second ball; returns the count. */
+    private static int heldStillCount(double fps, long seed, double dropout, boolean falseHigherScore, boolean secondBall) {
+        Random r = new Random(seed);
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < 7.0; t += 1.0 / fps) {
+            double ty = t < 3.0 ? t : (t < 4.0 ? 3.0 : t - 1.0);
+            List<Detection> balls = new ArrayList<>();
+            double rx = 3.0 * r.nextGaussian(), ry = 3.0 * r.nextGaussian();
+            if (r.nextDouble() >= dropout) balls.add(ballAt(300 + rx, dribbleY(2.5, ty) + ry, 0.8f));
+            if (secondBall) balls.add(falseHigherScore ? ballAt(550, 400, 0.95f) : ballAt(100, FLOOR_Y, 0.5f));
+            c.update(t, balls);
+        }
+        return c.count();
+    }
+
+    @Test
+    public void ballLeavesAndComesBackWithALyingBallAndDropout() {
+        // dribble 3 s, the real ball is out of the picture for 5 s while a second ball lies still (30 % dropout), then the real ball
+        // returns 7 ball widths away from the lying ball and dribbles 3 s. The lying ball is inside the follow gate of the last real position.
+        for (double fps : new double[]{15, 10}) {
+            for (long seed = 1; seed <= 5; seed++) {
+                Random r = new Random(seed);
+                DribbleCounter c = new DribbleCounter();
+                List<Double> fedBack = new ArrayList<>();                  // times the returning real ball was detected
+                int countBeforeReturn = -1;
+                for (double t = 0; t < 11.0; t += 1.0 / fps) {
+                    boolean realHere = t < 3.0 || t >= 8.0;
+                    double lyingX = 300 + 4 * SIZE;                        // 4 ball widths right of the first dribble spot
+                    double x = t < 3.0 ? 300 : lyingX - 7.3 * SIZE;        // the real ball returns 7.3 widths left of the lying ball
+                    if (countBeforeReturn < 0 && t >= 8.0) countBeforeReturn = c.count();
+                    List<Detection> balls = new ArrayList<>();
+                    if (realHere) {
+                        balls.add(ballAt(x, dribbleY(2.5, t), 0.8f));
+                        if (t >= 8.0) fedBack.add(t);
+                    }
+                    if (r.nextDouble() >= 0.3) balls.add(ballAt(lyingX, FLOOR_Y, 0.5f));
+                    c.update(t, balls);
+                }
+                int seen = 0;
+                for (int k = 1; k / 2.5 < 11.0; k++) {
+                    double bt = k / 2.5;
+                    if (bt <= 8.0) continue;
+                    boolean before = false, after = false;
+                    for (double d : fedBack) {
+                        if (d >= bt - 0.15 - 1e-6 && d <= bt + 1e-6) before = true;
+                        if (d >= bt - 1e-6 && d <= bt + 0.15 + 1e-6) after = true;
+                    }
+                    if (before && after) seen++;
+                }
+                int counted = c.count() - countBeforeReturn;
+                String what = "fps=" + fps + " seed=" + seed + " counted after return=" + counted + " seen=" + seen;
+                assertTrue(what + ": more than really seen", counted <= seen);
+                assertTrue(what + ": too few", counted >= seen - Math.ceil(seen / 10.0));
             }
         }
     }

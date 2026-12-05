@@ -17,6 +17,16 @@ import java.util.List;
  * of the lowest sample. Frames where the ball was not detected are fine, but a bounce whose lowest point lies in a data gap longer than
  * {@link Config#maxGapAroundSec} is ignored (we cannot tell what happened).
  *
+ * Which ball do we follow? (several balls may be in view; the rules, in order)
+ *  1. Follow gate: take the detection nearest to where the ball was last, but only within followGateBalls ball widths (+ a little more per
+ *     second unseen, capped at recentSec so the gate never grows large).
+ *  2. Same-spot skip: a detection exactly where some detection was in the previous frame, but not where we follow, is a ball lying still: skip it.
+ *  3. everMoved: a followed ball that moved in two consecutive frames is a real ball and is never abandoned (it may be held still in the hand).
+ *     A single jump does not count (a lying ball re-picked after one missed frame jumps too), and a re-pick after a gap clears the flag.
+ *  4. Re-target: a ball that never moved and has lain still for recentSec is abandoned for the most confident ball elsewhere.
+ *  5. forgetPath(): whenever we switch to another ball (re-target or a far jump) the old up/down path is dropped, so the height difference
+ *     between two balls is never counted as a bounce.
+ *
  * Plain Java, no Android imports: tested in DribbleCounterTest with simulated dribbles. Not thread-safe (use it from the camera analysis thread).
  */
 public final class DribbleCounter {
@@ -44,6 +54,8 @@ public final class DribbleCounter {
     private double extY, extT, extPrevT = Double.NaN, afterExtT = Double.NaN;   // the current extreme point of the path
     private boolean hasLast;
     private boolean everMoved;                                     // has the ball we follow been seen moving since we picked it?
+    private boolean choseLastFrame;                                // did the previous update() follow a ball?
+    private int moveStreak;                                        // consecutive frames in which the followed ball moved (see update())
     private double lastX, lastY, lastSize, lastT = Double.NEGATIVE_INFINITY, prevSampleT = Double.NaN;
     private double stillX, stillY, stillSince;                    // where the followed ball last moved, and since when it has stayed there
     private double[] prevCentres = new double[0];                  // x, y pairs of every ball detection of the previous frame
@@ -65,8 +77,15 @@ public final class DribbleCounter {
      */
     public double update(double t, List<Detection> balls) {
         if (hasLast && t - lastT > cfg.resetAfterSec) resetTracking();
+        // Not seen for more than recentSec: whatever we see now may be a different ball, so "has moved" is no longer proven.
+        if (hasLast && t - lastT > cfg.recentSec) {
+            everMoved = false;
+            moveStreak = 0;
+        }
         Detection b = choose(t, balls);
         remember(balls);
+        boolean choseBefore = choseLastFrame;
+        choseLastFrame = b != null;
         if (b == null) return Double.NaN;
 
         double x = (b.left + b.right) / 2.0, y = (b.top + b.bottom) / 2.0, s = (b.width() + b.height()) / 2.0;
@@ -81,8 +100,18 @@ public final class DribbleCounter {
                 // otherwise the height difference between the two balls would look like a rise or a fall and count a phantom bounce.
                 forgetPath();
                 everMoved = false;
+                moveStreak = 0;
             } else if (dist > cfg.sameSpotBalls * s) {
-                everMoved = true;                                      // we have seen the followed ball move: it is a real, moving ball
+                if (!choseBefore || t - lastT > cfg.recentSec) {
+                    // A RE-PICK, not continuous following: we had no ball in the previous frame (or for a while), and now the ball we
+                    // pick is somewhere else. It can be a lying ball that missed one frame, so it has not proven that it moves.
+                    everMoved = false;
+                    moveStreak = 1;
+                } else if (++moveStreak >= 2) {
+                    everMoved = true;       // two moves in a row between consecutive frames: a real, moving ball (one single jump is not)
+                }
+            } else {
+                moveStreak = 0;
             }
         }
 
@@ -130,9 +159,9 @@ public final class DribbleCounter {
                 }
                 break;
         }
-        // Restart the "lying still" clock when the ball moved, or when we lost sight of it for a while (a dribbled ball that is seen at the
-        // same height before and after a gap has not been lying still in between).
-        if (!hasLast || t - lastT > cfg.recentSec / 2 || Math.hypot(x - stillX, y - stillY) > cfg.sameSpotBalls * s) {
+        // Restart the "lying still" clock when the ball moved, or when we lost sight of it for longer than recentSec (a dribbled ball that
+        // is seen at the same height before and after a long gap has not been lying still in between; one missed frame does not restart it).
+        if (!hasLast || t - lastT > cfg.recentSec || Math.hypot(x - stillX, y - stillY) > cfg.sameSpotBalls * s) {
             stillX = x;
             stillY = y;
             stillSince = t;
@@ -182,7 +211,12 @@ public final class DribbleCounter {
                     boolean elsewhere = Math.hypot((d.left + d.right) / 2.0 - stillX, (d.top + d.bottom) / 2.0 - stillY) > cfg.sameSpotBalls * lastSize;
                     if (elsewhere && (other == null || d.score > other.score)) other = d;
                 }
-                if (other != null) return other;
+                if (other != null) {
+                    forgetPath();                                  // a different ball: its height says nothing about the old path
+                    everMoved = false;
+                    moveStreak = 0;
+                    return other;
+                }
             }
             if (best != null || t - lastT <= cfg.recentSec) return best;      // just seen: ignore far-away balls (a second ball, a false ball)
         }
@@ -227,6 +261,8 @@ public final class DribbleCounter {
         forgetPath();
         hasLast = false;
         everMoved = false;
+        moveStreak = 0;
+        choseLastFrame = false;
     }
 
     /** Forgets everything, including the count (start of a new round). */
