@@ -127,7 +127,7 @@ for phase in ['before_release', 'flight', 'after', 'ALL']:
     row['rim OR shooter'] = round(100 * sub['any_crop'].mean(), 0)
     row['any of whole/rim/shooter'] = round(100 * sub['any_mode'].mean(), 0)
     table.append(row)
-print('% of frames in which the ball was found (score >= %.2f)' % CONF)
+print(f'Percent of frames in which the ball was found (score >= {CONF:.2f})')
 print(pd.DataFrame(table).to_string(index=False))
 
 print()
