@@ -43,6 +43,7 @@ public final class DribbleCounter {
     private double lo = Double.NaN, hi = Double.NaN;                 // UNKNOWN: the range of y seen so far
     private double extY, extT, extPrevT = Double.NaN, afterExtT = Double.NaN;   // the current extreme point of the path
     private boolean hasLast;
+    private boolean everMoved;                                     // has the ball we follow been seen moving since we picked it?
     private double lastX, lastY, lastSize, lastT = Double.NEGATIVE_INFINITY, prevSampleT = Double.NaN;
     private double stillX, stillY, stillSince;                    // where the followed ball last moved, and since when it has stayed there
     private double[] prevCentres = new double[0];                  // x, y pairs of every ball detection of the previous frame
@@ -71,6 +72,19 @@ public final class DribbleCounter {
         double x = (b.left + b.right) / 2.0, y = (b.top + b.bottom) / 2.0, s = (b.width() + b.height()) / 2.0;
         double fall = cfg.fallMinBalls * s, rise = cfg.riseMinBalls * s;
         double result = Double.NaN;
+
+        if (hasLast) {
+            double dist = Math.hypot(x - lastX, y - lastY);
+            double gate = (cfg.followGateBalls + cfg.followGateGrowPerSec * Math.min(t - lastT, cfg.recentSec)) * lastSize;
+            if (dist > gate) {
+                // We moved to a different ball (a far-away one): the old up/down path says nothing about this ball. Start the path again,
+                // otherwise the height difference between the two balls would look like a rise or a fall and count a phantom bounce.
+                forgetPath();
+                everMoved = false;
+            } else if (dist > cfg.sameSpotBalls * s) {
+                everMoved = true;                                      // we have seen the followed ball move: it is a real, moving ball
+            }
+        }
 
         switch (mode) {
             case UNKNOWN:
@@ -161,7 +175,8 @@ public final class DribbleCounter {
             }
             // Stuck on a ball that has lain still for recentSec (we started on a second ball because the real one was not detected yet):
             // follow the most confident ball that is somewhere else instead.
-            if (best != null && lastT - stillSince >= cfg.recentSec) {
+            // A ball that has been seen MOVING since we picked it is never abandoned (a real ball held still in the hand is not a lying ball).
+            if (best != null && !everMoved && lastT - stillSince >= cfg.recentSec) {
                 Detection other = null;
                 for (Detection d : balls) {
                     boolean elsewhere = Math.hypot((d.left + d.right) / 2.0 - stillX, (d.top + d.bottom) / 2.0 - stillY) > cfg.sameSpotBalls * lastSize;
@@ -198,14 +213,20 @@ public final class DribbleCounter {
         return false;
     }
 
-    private void resetTracking() {
+    /** Forgets the up/down path (not the count). */
+    private void forgetPath() {
         mode = Mode.UNKNOWN;
         lo = Double.NaN;
         hi = Double.NaN;
-        hasLast = false;
         prevSampleT = Double.NaN;
         extPrevT = Double.NaN;
         afterExtT = Double.NaN;
+    }
+
+    private void resetTracking() {
+        forgetPath();
+        hasLast = false;
+        everMoved = false;
     }
 
     /** Forgets everything, including the count (start of a new round). */
