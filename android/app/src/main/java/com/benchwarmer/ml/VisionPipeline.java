@@ -448,6 +448,8 @@ public final class VisionPipeline implements AutoCloseable {
             }
         }
 
+        detections = addRoiBalls(frame, rotation, detections);
+
         // People: from the main model if it has a person class, otherwise from the second detector (a few times a second).
         boolean mainHasPersons = false;
         if (loadedDetector >= 0 && detectorOptions.get(loadedDetector).asset != null) {
@@ -587,6 +589,61 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, "Person detector: " + best + " → " + personDetector.getActiveAccelerator());
         } catch (Exception e) {
             Log.e(TAG, "Could not load the person detector " + best, e);
+        }
+    }
+
+    // Closer look at the ball (centre camera): the same ball detector on a native-resolution crop around the rim.
+    private static final int ROI_IDLE_EVERY_N_FRAMES = 3;                 // between shots, look closer only every 3rd frame
+    private volatile boolean roiForce;                                    // adb extra "roi": also on other cameras / without a rim (benchmark)
+    private int roiRuns;
+    private final MovingAverage roiMs = new MovingAverage(0.1);
+
+    /** For benchmarking (adb extra "roi"): run the crop pass every frame, even without a locked rim or on other cameras. */
+    public void setForceRoi(boolean on) {
+        roiForce = on;
+    }
+
+    /**
+     * Centre camera: from half court the ball is ~3 px in the shrunk 320 picture. While a shot is in progress (every frame) and
+     * otherwise every 3rd frame, run the ball detector again on a native-resolution crop around the rim and add the balls it finds.
+     * Measured offline (docs/roi_test_2026-12-06.md): ball seen in 56 % instead of 34 % of the flight frames.
+     */
+    private List<Detection> addRoiBalls(Bitmap frame, int rotation, List<Detection> detections) {
+        if (detector == null || (cameraPosition != CameraPosition.CENTER && !roiForce)) return detections;
+        int uw = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
+        int uh = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
+        Detection rim = shotSession.liveRim();
+        double scale = uw / 1280.0;                                       // the crop sizes below were found on 1280-px pictures
+        double cx, cy, w, h;
+        if (rim != null) {
+            double rw = rim.right - rim.left;
+            w = Math.min(uw, Math.max(320 * scale, 8 * rw));
+            h = Math.min(uh, 0.75 * w);
+            cx = (rim.left + rim.right) / 2.0;
+            cy = (rim.top + rim.bottom) / 2.0 + 0.35 * h;                 // a bit below the rim: the ball falls through the net
+        } else if (roiForce) {
+            w = Math.min(uw, 400 * scale);
+            h = Math.min(uh, 0.75 * w);
+            cx = uw / 2.0;
+            cy = uh / 2.0;
+        } else {
+            return detections;
+        }
+        boolean shotActive = shotSession.phase() != ShotDetector.Phase.IDLE;
+        if (!roiForce && !shotActive && frameCount % ROI_IDLE_EVERY_N_FRAMES != 0) return detections;
+        int x0 = (int) Math.max(0, Math.min(uw - w, cx - w / 2));
+        int y0 = (int) Math.max(0, Math.min(uh - h, cy - h / 2));
+        try {
+            String[] labels = ModelInfo.labelsForFileName(detectorOptions.get(loadedDetector).asset);
+            List<Detection> crop = detector.detectCrop(frame, rotation, x0, y0, (int) w, (int) h, labels, SCORE_THRESHOLD, IOU_THRESHOLD);
+            roiRuns++;
+            roiMs.add(detector.getLastInferenceMs());
+            List<Detection> merged = new ArrayList<>(detections);
+            for (Detection d : crop) if ("ball".equals(d.label) || "sports ball".equals(d.label)) merged.add(d);
+            return merged;
+        } catch (Exception e) {
+            Log.e(TAG, "Crop pass failed", e);
+            return detections;
         }
     }
 
@@ -832,6 +889,9 @@ public final class VisionPipeline implements AutoCloseable {
         }
         if (clips != null) {
             sb.append("\nPICS ").append(clips.stats());
+        }
+        if (roiRuns > 0) {
+            sb.append(String.format(Locale.US, "\nCrop pass: %d runs, %.1f ms each", roiRuns, roiMs.get()));
         }
         if (personDetector != null) {
             sb.append(String.format(Locale.US, "\nPersons: %s every %d frames, %.1f ms", personAsset, PERSON_EVERY_N_FRAMES, personMs.get()));

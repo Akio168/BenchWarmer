@@ -148,3 +148,15 @@ nobody in front of the camera (so the crop was the whole picture), pose and dete
 So the 17-point model is NOT dramatically faster than MediaPipe lite on this phone (guess ~45-50 ms when cool; not measured cool). GPU adds nothing
 (it probably runs on the CPU). Not yet measured: cool phone, 640 width, a person in view (crop + skeleton coverage), the 192-px file.
 
+## 2026-12-06 — rim crop pass for the centre camera (`VisionPipeline.addRoiBalls`)
+Second run of the SAME ball detector (v1 INT8 320, GPU+CPU) on a native-resolution crop around the rim, only with camera `center`: every frame while a shot is in
+progress, every 3rd frame otherwise. Phone cool (thermal OK), 1280x960, pose off, nothing in view (crop at the picture centre, forced on every frame = WORST case):
+
+| set-up | FPS | total per frame |
+|---|---|---|
+| main detector only | 12.8-14.4 | 61-64 ms |
+| + crop pass on EVERY frame (`--ez roi true`) | 8.1-8.8 | 112-117 ms |
+
+The crop run costs ~50 ms (the same as the main pass). In real use it runs on about a third of the frames between shots and on every frame during a shot, so the
+average should land around 11 FPS with dips to ~8-9 FPS while a shot is in flight (estimate, not measured on court). Heat over 20 minutes not measured.
+Benefit (offline, docs/roi_test_2026-12-06.md): ball found in 56 % instead of 34 % of the flight frames.
