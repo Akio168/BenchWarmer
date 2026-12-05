@@ -185,6 +185,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.menuButton).setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(this, v);            // a small dropdown list attached to the button
             menu.inflate(R.menu.main_menu);
+            menu.setForceShowIcon(true);                         // PopupMenu hides item icons unless asked
             menu.setOnMenuItemClickListener(item -> {
                 int id = item.getItemId();
                 if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
