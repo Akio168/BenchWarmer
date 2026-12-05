@@ -55,3 +55,21 @@ The review pictures were cut around ONE rim position per file. Side shot 1 was r
 the picture showed trees and no ball, and was labelled NOT_A_SHOT, but re-cut around the rim at that moment (`test_videos/review/recheck/`) the ball is clearly
 thrown at the hoop and misses. So some NOT_A_SHOT labels (side 1, maybe middle 7/15/21/64/75/88) may be real shots; side shot 4 shows the camera moving (hoop
 displaced from the rim box), a plausible genuine false attempt. The 15 NOT_A_SHOT pictures were regenerated for a second look.
+
+## Update after the re-check (2026-12-06): three NOT_A_SHOT labels were real misses (middle 88, side 1, side 59); the other 12 stay NOT_A_SHOT
+Labels file `docs/real_session_labels_2026-12-05.csv` is corrected. Final numbers (replace the table above):
+
+| | middle (centre) | side |
+|---|---|---|
+| attempts counted | 107 | 66 |
+| not real shots | 5 (5 %) | 7 (11 %) |
+| real shots | 102: 54 makes / 48 misses | 59: 27 makes / 32 misses |
+| rules' raw verdict right | 69 / 102 (**68 %**) | 52 / 59 (**88 %**) |
+| right after Fix-last taps during play | 86 / 102 (84 %) | 54 / 59 (92 %) |
+| fake makes / fake misses | 4 / 29 | 6 / 1 |
+| trained model (shadow) right | 62 / 102 (61 %) | 55 / 59 (93 %) |
+
+The centre finding is unchanged: the "timeout" / "decided after waiting at the rim" verdicts cover 32 real shots, 25 of them makes; the rules were right 7 times, "make" would be right 25 times.
+Replay of the corrected labels: false attempts left 4 (middle) / 7 (side) with the live rules; the candidate fixes behave as before (A loses 12 real shots at the centre, B no effect).
+Remaining false attempts (12 = 5 + 7): mostly "came down without going through the ring" (3 middle, 5 side) plus 3 "timeout" and 1 "disappeared into the net";
+one example (side 4) shows the camera moving, so shake is a likely cause.
