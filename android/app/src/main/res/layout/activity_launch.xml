@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start screen: two big buttons. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/launchRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#101B33"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="28dp"
+        android:text="BenchWarmer"
+        android:textColor="@android:color/white"
+        android:textSize="32sp"
+        android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/openShots"
+        style="@style/PrimaryAction"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:maxWidth="420dp"
+        android:text="Shot tracker"
+        android:textSize="22sp" />
+
+    <Button
+        android:id="@+id/openDribble"
+        style="@style/PrimaryAction"
+        android:layout_width="match_parent"
+        android:layout_height="96dp"
+        android:maxWidth="420dp"
+        android:text="Dribble trainer"
+        android:textSize="22sp" />
+</LinearLayout>
