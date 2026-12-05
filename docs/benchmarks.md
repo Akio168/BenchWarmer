@@ -126,3 +126,12 @@ PEOPLE about 3 times a second, and only when needed (a court calibration exists,
 The 256-px v2 file should be about half the time per run (CPU, 17.7 vs 21.7 ms on a Colab CPU in the export run) – **to be measured
 on the phone** once `yolo26n_256_ballrimperson_v2_int8.tflite` is copied into `assets/`. Re-measure when the phone is cool.
 
+**Measured 2026-12-05 with the v2 256 file as person detector** (phone cool, thermal OK, picture 1280x960, pose off, 40 s each):
+
+| set-up | FPS (readings) | total per frame |
+|---|---|---|
+| v1 320 INT8 GPU+CPU only | 12.8 / 14.8 | 65-80 ms |
+| + v2 256 INT8 on CPU every 5th frame (loaded: `Person detector: yolo26n_256_ballrimperson_v2_int8.tflite -> CPU`) | 12.4-14.3 | 61-73 ms |
+
+The person detector costs roughly 1 FPS on average, far less than the stock COCO model (16.3 -> 12.4 FPS). Heat over 20 minutes not measured yet.
+
