@@ -106,6 +106,10 @@ public class CalibrationActivity extends AppCompatActivity {
             promptIdx = 0;
             view.clearPoints();                                                       // also refreshes the screen
         });
+        findViewById(R.id.calibRetake).setOnClickListener(v -> {
+            setResult(RESULT_FIRST_USER);                            // MainActivity goes back to the live camera with the shutter
+            finish();
+        });
         skipButton.setOnClickListener(v -> {
             if (promptIdx < LANDMARK_ORDER.length) promptIdx++;
             update(view.points());

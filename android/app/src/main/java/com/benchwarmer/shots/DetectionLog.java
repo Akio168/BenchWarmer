@@ -23,6 +23,8 @@ import java.util.Locale;
  * #label,13.500,MISS                                    verdict, reason. The user's correction of the
  * </pre>                                                shot with that attempt time (the LAST #label for an
  *                                                       attempt time wins). Values: MAKE, MISS, NOSHOT.
+ * #note,text                                           ← free text the user typed for this recording ("20 min centre, bank shots");
+ *                                                       written when the file starts and whenever the text changes.
  * Lines starting with # are ignored by the replay's detection reader.
  *
  * Plain Java: the app gives it a file writer, tests give it a StringWriter. Not thread-safe
@@ -73,6 +75,13 @@ public final class DetectionLog implements Closeable {
         out.write(String.format(Locale.US, "#shot,%.3f,%.3f,%s,%s%s\n",
                 e.attemptTime, e.resultTime, e.made ? "MAKE" : "MISS", e.reason,
                 Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)));
+    }
+
+    /** Records the user's note for this recording (one line; line breaks become spaces). */
+    public void note(String text) throws IOException {
+        String oneLine = text.replaceAll("[\r\n]+", " ");
+        out.write("#note," + oneLine + "\n");
+        out.flush();
     }
 
     /** Records where on the court the shot with this attempt time was taken from (metres, basket at the origin). */
