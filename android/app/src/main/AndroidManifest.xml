@@ -15,6 +15,18 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BenchWarmer">
+        <!-- The start screen (launcher): Shot tracker / Dribble trainer. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="true"
+            android:screenOrientation="fullSensor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- screenOrientation="sensorLandscape": the shot tracker films a court, which fits a
              landscape (sideways) picture. The app always runs in landscape, using the sensor to
              pick which way round, even if the phone's auto-rotate is switched off. CameraX then
@@ -23,13 +35,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- The shot map (court picture with the shots) and the court calibration (tap the key corners on a frozen
              picture). Both are opened from the shooting screen, in landscape like the rest of the app. -->
