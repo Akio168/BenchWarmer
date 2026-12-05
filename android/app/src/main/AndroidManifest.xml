@@ -41,6 +41,13 @@
             android:name=".CalibrationActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
+        <!-- The dribble trainer: front camera, any orientation (a standing player at 2 m fits a portrait picture).
+             exported="true" (without an intent filter) lets `adb shell am start -n com.benchwarmer/.DribbleActivity` open it for tests;
+             a non-exported screen can only be opened from inside the app. -->
+        <activity
+            android:name=".DribbleActivity"
+            android:exported="true"
+            android:screenOrientation="fullSensor" />
     </application>
 
 </manifest>
