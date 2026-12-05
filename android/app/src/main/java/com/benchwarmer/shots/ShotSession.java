@@ -172,6 +172,16 @@ public final class ShotSession {
         return e;
     }
 
+    /** The locked rim in LIVE picture coordinates, or null while no rim is locked (used to place a closer look at the ball). */
+    public Detection liveRim() {
+        return rimTracker.isLocked() ? rimTracker.currentRim() : null;
+    }
+
+    /** What the shot detector is doing now (IDLE = no shot in progress). */
+    public ShotDetector.Phase phase() {
+        return detector.phase();
+    }
+
     /** State for the screen, in LIVE picture coordinates (camera offset added back). */
     public Snapshot snapshot() {
         double ox = rimTracker.offsetX(), oy = rimTracker.offsetY();

@@ -139,6 +139,43 @@ public final class YoloDetector implements AutoCloseable {
         return detections;
     }
 
+    /**
+     * Like {@link #detect}, but looks only at a CROP of the (upright) picture, letterboxed into the model input at its own
+     * resolution. A small, far ball is then several times bigger for the detector than in the whole picture shrunk to 320
+     * (see docs/roi_test_2026-12-06.md: centre camera, ball found in 62 % instead of 27 % of the flight frames).
+     *
+     * @param cropX, cropY, cropW, cropH the crop in UPRIGHT picture pixels
+     * @return boxes in UPRIGHT picture pixels (already moved back out of the crop)
+     */
+    public List<Detection> detectCrop(Bitmap frame, int rotation, int cropX, int cropY, int cropW, int cropH,
+                                      String[] labels, float scoreThreshold, float iouThreshold) throws Exception {
+        long t0 = System.nanoTime();
+        Letterbox lb = new Letterbox(cropW, cropH, inputSize);
+        Matrix m = new Matrix();                                   // rotate upright, move the crop to the corner, scale, pad
+        FrameConverter.setUprightMatrix(m, rotation, frame.getWidth(), frame.getHeight());
+        m.postTranslate(-cropX, -cropY);
+        m.postScale(lb.scale, lb.scale);
+        m.postTranslate(lb.padX, lb.padY);
+        inputCanvas.drawColor(Color.rgb(114, 114, 114));
+        inputCanvas.drawBitmap(frame, m, filterPaint);
+        inputBitmap.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize);
+        ImageTensor.pack(pixels, inputFloats, CHANNELS_FIRST);
+        inputs.get(0).writeFloat(inputFloats);
+        long t1 = System.nanoTime();
+        model.run(inputs, outputs);
+        float[] out = outputs.get(0).readFloat();
+        long t2 = System.nanoTime();
+        List<Detection> local = YoloOutputParser.parse(out, inputSize, labels, scoreThreshold, iouThreshold, lb);
+        List<Detection> result = new java.util.ArrayList<>(local.size());
+        for (Detection d : local) {
+            result.add(new Detection(d.classId, d.label, d.score, d.left + cropX, d.top + cropY, d.right + cropX, d.bottom + cropY));
+        }
+        lastPreprocessMs = (t1 - t0) / 1e6;
+        lastInferenceMs = (t2 - t1) / 1e6;
+        lastPostprocessMs = (System.nanoTime() - t2) / 1e6;
+        return result;
+    }
+
     private void preprocess(Bitmap frame, int rotation) {
         int w = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
         int h = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);

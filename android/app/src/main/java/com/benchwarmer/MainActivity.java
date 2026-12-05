@@ -388,6 +388,7 @@ public class MainActivity extends AppCompatActivity {
      * An "Intent" is Android's message for starting a screen; "extras" are values attached to it.
      */
     private void applyBenchmarkExtras(Intent intent) {
+        if (intent != null && intent.hasExtra("roi")) pipeline.setForceRoi(true);                 // crop pass every frame (benchmark)
         if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
         if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
             pipeline.selectOptions(intent.getIntExtra("detector", -1), intent.getIntExtra("pose", -1));
