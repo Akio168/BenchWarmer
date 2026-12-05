@@ -25,6 +25,8 @@ import java.util.Locale;
  *                                                       attempt time wins). Values: MAKE, MISS, NOSHOT.
  * #note,text                                           ← free text the user typed for this recording ("20 min centre, bank shots");
  *                                                       written when the file starts and whenever the text changes.
+ * #setup,pose=...,person_detector=...,calibrated=...  ← which optional models were running (written when the file starts and
+ *                                                       whenever one changes), so slow or odd sessions can be explained later.
  * Lines starting with # are ignored by the replay's detection reader.
  *
  * Plain Java: the app gives it a file writer, tests give it a StringWriter. Not thread-safe
@@ -81,6 +83,12 @@ public final class DetectionLog implements Closeable {
     public void note(String text) throws IOException {
         String oneLine = text.replaceAll("[\r\n]+", " ");
         out.write("#note," + oneLine + "\n");
+        out.flush();
+    }
+
+    /** Records which optional models / features are running now (one line of key=value pairs). */
+    public void setup(String text) throws IOException {
+        out.write("#setup," + text + "\n");
         out.flush();
     }
 
