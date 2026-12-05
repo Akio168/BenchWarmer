@@ -380,6 +380,7 @@ public final class VisionPipeline implements AutoCloseable {
 
     private volatile String blockNote = "";
     private String writtenNote;                          // analysis thread: the note already in the current file
+    private String writtenSetup;                         // analysis thread: the #setup line already in the current file
 
     /** UI thread: a free-text note for the recordings ("20 min centre, bank shots"); written into the CSV as a #note line. */
     public void setBlockNote(String note) {
@@ -872,6 +873,13 @@ public final class VisionPipeline implements AutoCloseable {
                     }
                 }
             }
+            String setup = "pose=" + (loadedPose >= 0 ? poseOptions.get(loadedPose) : "off")
+                    + ",person_detector=" + (personDetector != null ? personAsset : "off")
+                    + ",calibrated=" + (calibration != null);
+            if (!setup.equals(writtenSetup)) {
+                recorder.setup(setup.replace(", ", " "));          // option names contain commas, which would split the field
+                writtenSetup = setup;
+            }
             String note = blockNote;
             if (!note.equals(writtenNote == null ? "" : writtenNote) || (writtenNote == null && !note.isEmpty())) {
                 recorder.note(note);
@@ -890,6 +898,7 @@ public final class VisionPipeline implements AutoCloseable {
 
     private void closeRecorder() {
         writtenNote = null;
+        writtenSetup = null;
         if (clips != null) {
             clips.close();                          // finishes the pictures still being written
             clips = null;
