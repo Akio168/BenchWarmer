@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dribble screen: front-camera preview, the overlay with the numbers, a status line and the start buttons. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/dribbleRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    android:keepScreenOn="true">
+
+    <androidx.camera.view.PreviewView
+        android:id="@+id/dribblePreview"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:scaleType="fillCenter"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <com.benchwarmer.ui.DribbleOverlayView
+        android:id="@+id/dribbleOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="@id/dribblePreview"
+        app:layout_constraintEnd_toEndOf="@id/dribblePreview"
+        app:layout_constraintStart_toStartOf="@id/dribblePreview"
+        app:layout_constraintTop_toTopOf="@id/dribblePreview" />
+
+    <TextView
+        android:id="@+id/dribbleStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="10dp"
+        android:background="@drawable/bg_chip"
+        android:fontFamily="monospace"
+        android:paddingStart="12dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="5dp"
+        android:text="Starting camera..."
+        android:textColor="@android:color/white"
+        android:textSize="12sp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <Button
+            android:id="@+id/start30"
+            style="@style/PrimaryAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Start 30 s" />
+
+        <Button
+            android:id="@+id/start60"
+            style="@style/PrimaryAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Start 60 s" />
+
+        <Button
+            android:id="@+id/stopRound"
+            style="@style/TonalAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Stop" />
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>
