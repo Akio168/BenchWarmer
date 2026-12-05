@@ -1,0 +1,140 @@
+package com.benchwarmer.dribble;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.benchwarmer.ml.Detection;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+public class DribbleCounterTest {
+
+    private static final double SIZE = 60;          // ball width in pixels (close to the camera)
+    private static final double FLOOR_Y = 700;      // picture y of the ball centre when it touches the floor (y grows downwards)
+    private static final double AMP = 250;          // how high the ball rises above the floor point, in pixels
+
+    private static Detection ballAt(double x, double y, float score) {
+        return new Detection(0, "ball", score, (float) (x - SIZE / 2), (float) (y - SIZE / 2),
+                (float) (x + SIZE / 2), (float) (y + SIZE / 2));
+    }
+
+    /** y of a ball dribbled f times per second: touches the floor at t = k / f. */
+    private static double dribbleY(double f, double t) {
+        return FLOOR_Y - AMP * Math.abs(Math.sin(Math.PI * f * t));
+    }
+
+    /** Feeds a simulated dribble to a new counter: some detections dropped, a little jitter, optionally a second ball lying still. */
+    private static DribbleCounter run(double f, double fps, double dropout, double jitter, double seconds, long seed, boolean secondBall) {
+        Random r = new Random(seed);
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < seconds; t += 1.0 / fps) {
+            List<Detection> balls = new ArrayList<>();
+            if (r.nextDouble() >= dropout) {
+                balls.add(ballAt(300 + jitter * r.nextGaussian(), dribbleY(f, t) + jitter * r.nextGaussian(), 0.8f));
+            }
+            if (secondBall) balls.add(ballAt(100, FLOOR_Y, 0.5f));
+            c.update(t, balls);
+        }
+        return c;
+    }
+
+    /** The spec's accuracy: within 1 bounce per 10 bounces. */
+    private static void assertCountClose(String what, double expected, int actual) {
+        double tolerance = Math.ceil(expected / 10.0);
+        assertTrue(what + ": expected " + expected + " +-" + tolerance + " but counted " + actual, Math.abs(actual - expected) <= tolerance);
+    }
+
+    @Test
+    public void steadyDribble_countsEveryBounce_atDifferentSpeedsAndFrameRates() {
+        for (double f : new double[]{1.5, 2.5, 3.5, 4.0}) {
+            for (double fps : new double[]{10, 15}) {
+                if (f >= 4.0 && fps < 15) continue;          // 10 FPS gives only 2.5 frames per bounce at 4 per second: a known limit
+                for (long seed = 1; seed <= 3; seed++) {
+                    DribbleCounter c = run(f, fps, 0.0, 4.0, 10, seed, false);
+                    assertCountClose("f=" + f + " fps=" + fps, Math.floor(10 * f), c.count());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void dribbleWithThirtyPercentOfDetectionsMissing_stillCloseToTheTruth() {
+        for (double fps : new double[]{10, 15}) {
+            for (long seed = 1; seed <= 5; seed++) {
+                DribbleCounter c = run(2.5, fps, 0.3, 4.0, 10, seed, false);
+                assertCountClose("fps=" + fps + " seed=" + seed, 25, c.count());
+            }
+        }
+    }
+
+    @Test
+    public void ballHeldStill_withOnlyJitter_countsNothing() {
+        Random r = new Random(3);
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < 5; t += 1 / 15.0) {
+            c.update(t, List.of(ballAt(300 + 4 * r.nextGaussian(), 600 + 4 * r.nextGaussian(), 0.8f)));
+        }
+        assertEquals(0, c.count());
+    }
+
+    @Test
+    public void secondBallLyingStill_doesNotDisturbTheCount() {
+        DribbleCounter c = run(2.5, 15, 0.0, 4.0, 10, 2, true);
+        assertCountClose("second ball", 25, c.count());
+    }
+
+    @Test
+    public void ballMissingForOneSecond_doesNotCreateAPhantomBounce() {
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < 8; t += 1 / 15.0) {
+            if (t >= 3.0 && t < 4.0) continue;                    // the ball is out of sight (hidden by the hands, blurred)
+            c.update(t, List.of(ballAt(300, dribbleY(2.5, t), 0.8f)));
+        }
+        // 20 real bounces in 8 s, about 2-3 of them happened while the ball was unseen
+        assertTrue("counted " + c.count(), c.count() >= 15 && c.count() <= 20);
+    }
+
+    @Test
+    public void liveLight_isOnWhileDribbling_andOffAboutAMomentAfterTheBallIsDropped() {
+        DribbleCounter c = new DribbleCounter();
+        double fps = 15;
+        for (double t = 0; t < 6; t += 1 / fps) {
+            c.update(t, List.of(ballAt(300, dribbleY(2.5, t), 0.8f)));
+            if (t > 2.0) assertTrue("live at t=" + t, c.isLive(t));
+        }
+        int countAtDrop = c.count();
+        double lastBounce = c.lastBounceTime();
+        for (double t = 6; t < 9; t += 1 / fps) {                       // the ball is dropped and rolls away along the floor
+            c.update(t, List.of(ballAt(300 + (t - 6) * 200, FLOOR_Y, 0.8f)));
+        }
+        assertTrue(c.isLive(lastBounce + 0.1));
+        assertFalse(c.isLive(lastBounce + 1.25));
+        assertTrue("count grew by " + (c.count() - countAtDrop), c.count() - countAtDrop <= 1);
+    }
+
+    @Test
+    public void rate_isCloseToTheTrueRate() {
+        DribbleCounter c = run(2.5, 15, 0.0, 2.0, 10, 4, false);
+        double rate = c.ratePerSecond(10.0);
+        assertEquals(2.5, rate, 0.4);
+    }
+
+    @Test
+    public void rate_isZeroWithoutDribbling() {
+        assertEquals(0.0, new DribbleCounter().ratePerSecond(5.0), 1e-9);
+    }
+
+    @Test
+    public void reset_clearsEverything() {
+        DribbleCounter c = run(2.5, 15, 0.0, 2.0, 5, 1, false);
+        assertTrue(c.count() > 0);
+        c.reset();
+        assertEquals(0, c.count());
+        assertFalse(c.isLive(5.0));
+    }
+}
