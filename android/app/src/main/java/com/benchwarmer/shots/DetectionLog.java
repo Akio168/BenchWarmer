@@ -92,6 +92,11 @@ public final class DetectionLog implements Closeable {
         out.flush();
     }
 
+    /** Records that the dribble counter confirmed a bounce at time {@code t} (seconds): lets a dribble session be replayed and compared. */
+    public void bounce(double t) throws IOException {
+        out.write(String.format(Locale.US, "#bounce,%.3f\n", t));
+    }
+
     /** Records where on the court the shot with this attempt time was taken from (metres, basket at the origin). */
     public void shotPosition(double attemptTime, double x, double y) throws IOException {
         out.write(String.format(Locale.US, "#shotpos,%.3f,%.2f,%.2f\n", attemptTime, x, y));

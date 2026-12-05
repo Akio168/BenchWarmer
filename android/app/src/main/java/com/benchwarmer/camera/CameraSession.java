@@ -58,6 +58,14 @@ public class CameraSession {
      * resumes when it comes back, so we don't have to stop/start it by hand.
      */
     public void start(LifecycleOwner owner, PreviewView previewView, ImageAnalysis.Analyzer analyzer) {
+        start(owner, previewView, analyzer, false);
+    }
+
+    /**
+     * Same as above, but {@code useFrontCamera} chooses the selfie camera (the dribble trainer). CameraX mirrors the PREVIEW of the front
+     * camera (like a mirror) but NOT the frames given to the analyzer: code that draws on top of the preview has to flip x itself.
+     */
+    public void start(LifecycleOwner owner, PreviewView previewView, ImageAnalysis.Analyzer analyzer, boolean useFrontCamera) {
         // Getting the camera provider is asynchronous: it returns a "future" (a result that
         // arrives later). addListener runs our code once it's ready, on the main thread.
         ListenableFuture<ProcessCameraProvider> providerFuture = ProcessCameraProvider.getInstance(context);
@@ -99,7 +107,8 @@ public class CameraSession {
                 analysis.setAnalyzer(analysisExecutor, analyzer);
 
                 provider.unbindAll(); // release anything bound before (e.g. after screen rotation)
-                provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis);
+                provider.bindToLifecycle(owner, useFrontCamera ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview, analysis);
                 Log.i(TAG, "Camera started");
             } catch (Exception e) {
                 Log.e(TAG, "Failed to start camera", e);
