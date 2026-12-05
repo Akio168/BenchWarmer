@@ -44,9 +44,12 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- The three buttons share the row width (0dp + weight 1), so the row fits a 360 dp portrait phone. -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
         android:layout_marginBottom="12dp"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -56,22 +59,25 @@
         <Button
             android:id="@+id/start30"
             style="@style/PrimaryAction"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Start 30 s" />
+            android:layout_weight="1"
+            android:text="30 s" />
 
         <Button
             android:id="@+id/start60"
             style="@style/PrimaryAction"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Start 60 s" />
+            android:layout_weight="1"
+            android:text="60 s" />
 
         <Button
             android:id="@+id/stopRound"
             style="@style/TonalAction"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="Stop" />
     </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

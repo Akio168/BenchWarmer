@@ -70,30 +70,51 @@ public class DribbleOverlayView extends View {
             canvas.drawCircle(x, y, Math.max(12 * dp, (float) r.ballSize * scale / 2f), markerPaint);
         }
 
-        // Live light, top left.
-        lightPaint.setColor(r.state == DribbleRound.State.RUNNING ? (r.live ? Color.rgb(46, 200, 100) : Color.rgb(230, 70, 60)) : Color.GRAY);
-        canvas.drawCircle(36 * dp, 120 * dp, 14 * dp, lightPaint);
-        smallPaint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(r.live ? "LIVE" : "DEAD", 58 * dp, 128 * dp, smallPaint);
-        smallPaint.setTextAlign(Paint.Align.CENTER);
+        // Live light and LIVE / DEAD label, top left: only while the round is running (otherwise "DEAD" would be misleading).
+        if (r.state == DribbleRound.State.RUNNING) {
+            lightPaint.setColor(r.live ? Color.rgb(46, 200, 100) : Color.rgb(230, 70, 60));
+            canvas.drawCircle(36 * dp, 120 * dp, 14 * dp, lightPaint);
+            smallPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(r.live ? "LIVE" : "DEAD", 58 * dp, 128 * dp, smallPaint);
+            smallPaint.setTextAlign(Paint.Align.CENTER);
+        }
 
         switch (r.state) {
             case READY:
-                canvas.drawText("Stand back, ball in view", cx, h * 0.35f, midPaint);
-                canvas.drawText("Tap a start button", cx, h * 0.35f + 52 * dp, smallPaint);
+                drawFitted(canvas, "Stand back, ball in view", cx, h * 0.35f, midPaint);
+                drawFitted(canvas, "Tap a start button", cx, h * 0.35f + 52 * dp, smallPaint);
                 break;
             case COUNTDOWN:
-                canvas.drawText(String.format(Locale.US, "%.0f", r.secondsLeft), cx, h * 0.5f, bigPaint);
+                drawFitted(canvas, String.format(Locale.US, "%.0f", r.secondsLeft), cx, h * 0.5f, bigPaint);
                 break;
             case RUNNING:
-                canvas.drawText(String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                canvas.drawText(String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                canvas.drawText(String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+                drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
+                drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
                 break;
             case DONE:
-                canvas.drawText(String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                canvas.drawText(String.format(Locale.US, "dribbles - %.1f per second", r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
+                drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                drawFitted(canvas, String.format(Locale.US, "dribbles - %.1f per second", r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
                 break;
         }
+    }
+
+    /**
+     * Draws centred text and shrinks it if it would not fit on the screen (a portrait phone is only ~360 dp wide).
+     * Paint.measureText(text) returns the width in pixels the text would take with the paint's CURRENT text size.
+     * If that is wider than the room we have, the text size is scaled down by room / width for this one draw call and then restored,
+     * so the same Paint objects are reused (no allocation while drawing).
+     */
+    private void drawFitted(Canvas canvas, String text, float x, float y, Paint paint) {
+        float margin = 12 * dp;
+        // Room left and right of the centre x, whichever side is tighter, minus the margin on that side.
+        float room = 2f * (Math.min(x, getWidth() - x) - margin);
+        float textWidth = paint.measureText(text);
+        float originalSize = paint.getTextSize();
+        if (room > 0 && textWidth > room) {
+            paint.setTextSize(originalSize * room / textWidth);
+        }
+        canvas.drawText(text, x, y, paint);
+        paint.setTextSize(originalSize);
     }
 }
