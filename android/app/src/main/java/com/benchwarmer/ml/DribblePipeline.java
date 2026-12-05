@@ -19,13 +19,15 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Everything the dribble screen needs for ONE front-camera frame: the ball detector (the same v1 ball/rim model the shot tracker uses; the rim
  * is ignored), the {@link DribbleCounter}, the {@link DribbleRound} and a recording of the session (for replaying and checking it on the PC).
  *
  * Threading: {@link #process} and {@link #close} run on the camera analysis thread. {@link #startRound} and {@link #stopRound} are called from the
- * UI thread: they only set "volatile" flags (a volatile variable is safely visible between threads) that process() reads on the next frame.
+ * UI thread: they only leave a command in an Atomic variable (safe to use from two threads) that process() takes on the next frame.
  */
 public final class DribblePipeline {
 
@@ -70,8 +72,14 @@ public final class DribblePipeline {
     private final DribbleRound round = new DribbleRound();
     private final MovingAverage inferMs = new MovingAverage(0.1);
 
-    private volatile int pendingStartSeconds;               // > 0: the user pressed Start
-    private volatile boolean pendingStop;
+    // Commands from the UI thread. An AtomicInteger / AtomicBoolean lets process() read AND clear the value in ONE step
+    // (getAndSet). With a plain volatile "read, then clear" a tap that arrives between the two steps would be overwritten and lost.
+    private final AtomicInteger pendingStartSeconds = new AtomicInteger(0);   // > 0: the user pressed Start
+    private final AtomicBoolean pendingStop = new AtomicBoolean(false);
+    // Set by close(). close() must run on the analysis thread after the last frame (CameraSession.shutdown does this), so a plain
+    // boolean is enough: process() and close() never run at the same time.
+    private boolean closed;
+    private boolean closeRecorderNextFrame;                 // DONE was reached: keep recording one more frame, then close
 
     private DetectionLog recorder;
     private boolean recorderFailed;
@@ -110,12 +118,12 @@ public final class DribblePipeline {
 
     /** UI thread: begin the countdown for a round of {@code seconds}. */
     public void startRound(int seconds) {
-        pendingStartSeconds = seconds;
+        pendingStartSeconds.set(seconds);
     }
 
     /** UI thread: abandon the round and go back to READY. */
     public void stopRound() {
-        pendingStop = true;
+        pendingStop.set(true);
     }
 
     /** Analysis thread: handle one camera frame. */
@@ -123,6 +131,12 @@ public final class DribblePipeline {
         double t = timestampMs / 1000.0;
         int uw = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
         int uh = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
+
+        // After close() the pipeline stays dead: no new detector, no new recorder (nothing would close them).
+        if (closed) {
+            return new FrameResult(uw, uh, Double.NaN, Double.NaN, Double.NaN, round.count(), false, 0, round.state(), 0,
+                    round.averagePerSecond(), "closed");
+        }
 
         if (detector == null && modelAsset != null && detectorStatus.isEmpty()) {
             try {
@@ -134,24 +148,25 @@ public final class DribblePipeline {
             }
         }
 
-        // Start / stop pressed on the screen since the last frame.
-        int startSeconds = pendingStartSeconds;
+        // Start / stop pressed on the screen since the last frame. Stop is handled FIRST, so "Stop then Start" ends as a started
+        // round and "Start then Stop" never leaves an empty recording file behind.
+        if (pendingStop.getAndSet(false)) {
+            round.reset();
+            counter.reset();
+            closeRecorder();
+            closeRecorderNextFrame = false;
+        }
+        int startSeconds = pendingStartSeconds.getAndSet(0);
         if (startSeconds > 0) {
-            pendingStartSeconds = 0;
             // Start guard: only begin a new round from READY or DONE. A second tap while the countdown or a round is
             // running is ignored, so a double tap cannot wipe a live count.
             DribbleRound.State s = round.state();
             if (s == DribbleRound.State.READY || s == DribbleRound.State.DONE) {
                 counter.reset();
                 round.start(t, startSeconds);
+                closeRecorderNextFrame = false;
                 openRecorder(uw, uh);
             }
-        }
-        if (pendingStop) {
-            pendingStop = false;
-            round.reset();
-            counter.reset();
-            closeRecorder();
         }
 
         List<Detection> balls = new ArrayList<>();
@@ -180,7 +195,13 @@ public final class DribblePipeline {
             final List<Detection> toRecord = all;
             record(() -> recorder.frame(t, toRecord, false));
         }
-        if (round.state() == DribbleRound.State.DONE && before != DribbleRound.State.DONE) closeRecorder();
+        // Close the recording one frame AFTER the round ended, so a bounce confirmed a frame late (the round still counts it)
+        // is written too and a PC replay matches the app.
+        if (closeRecorderNextFrame) {
+            closeRecorder();
+            closeRecorderNextFrame = false;
+        }
+        if (round.state() == DribbleRound.State.DONE && before != DribbleRound.State.DONE) closeRecorderNextFrame = true;
 
         // The ball to draw: the best one this frame.
         Detection shown = null;
@@ -242,6 +263,7 @@ public final class DribblePipeline {
 
     /** Analysis thread, after the last frame. */
     public void close() {
+        closed = true;
         closeRecorder();
         if (detector != null) detector.close();
         detector = null;
