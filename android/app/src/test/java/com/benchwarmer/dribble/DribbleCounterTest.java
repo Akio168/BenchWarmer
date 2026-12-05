@@ -177,6 +177,43 @@ public class DribbleCounterTest {
     }
 
     @Test
+    public void realBallHeldStillWithASecondBallInView() {
+        for (boolean falseHigherScore : new boolean[]{false, true}) {
+            for (double fps : new double[]{15, 10}) {
+                for (long seed = 1; seed <= 3; seed++) {
+                    // dribble 3 s (ends at the top of the path), hold still 1 s, dribble 3 s more
+                    Random r = new Random(seed);
+                    DribbleCounter c = new DribbleCounter();
+                    List<Double> fed = new ArrayList<>();
+                    for (double t = 0; t < 7.0; t += 1.0 / fps) {
+                        double ty = t < 3.0 ? t : (t < 4.0 ? 3.0 : t - 1.0);      // time on the dribble path (frozen while held)
+                        List<Detection> balls = new ArrayList<>();
+                        balls.add(ballAt(300 + 3.0 * r.nextGaussian(), dribbleY(2.5, ty) + 3.0 * r.nextGaussian(), 0.8f));
+                        fed.add(t);
+                        if (falseHigherScore) balls.add(ballAt(550, 400, 0.95f));
+                        else balls.add(ballAt(100, FLOOR_Y, 0.5f));
+                        c.update(t, balls);
+                    }
+                    // real bounces: floor touches of the path, k / 2.5 on the path clock; on the real clock +1 s after the hold
+                    int seen = 0;
+                    for (int k = 1; k / 2.5 < 6.0; k++) {
+                        double bt = k / 2.5 + (k / 2.5 > 3.0 ? 1.0 : 0.0);
+                        boolean before = false, after = false;
+                        for (double d : fed) {
+                            if (d >= bt - 0.15 - 1e-6 && d <= bt + 1e-6) before = true;
+                            if (d >= bt - 1e-6 && d <= bt + 0.15 + 1e-6) after = true;
+                        }
+                        if (before && after) seen++;
+                    }
+                    String what = "falseHigher=" + falseHigherScore + " fps=" + fps + " seed=" + seed + " counted=" + c.count() + " seen=" + seen;
+                    assertTrue(what + ": more than really seen", c.count() <= seen);
+                    assertTrue(what + ": too few", c.count() >= seen - 1);
+                }
+            }
+        }
+    }
+
+    @Test
     public void liveLight_isOnWhileDribbling_andOffAboutAMomentAfterTheBallIsDropped() {
         DribbleCounter c = new DribbleCounter();
         double fps = 15;
