@@ -53,13 +53,16 @@ public class DribbleActivity extends AppCompatActivity {
                 }
             });
 
+    // Note: the screen follows the sensor (portrait and landscape). Rotating the phone recreates this activity, so a running round is lost.
+    // That is accepted: the phone is leaned and left in place during a round (android:configChanges would leave the camera rotation stale).
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_dribble);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.dribbleRoot), (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            // Type masks are bit flags, so "|" combines them: keep clear of the bars AND of a notch / punch-hole.
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
