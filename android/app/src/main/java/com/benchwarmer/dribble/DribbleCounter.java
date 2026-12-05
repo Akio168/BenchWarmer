@@ -3,6 +3,7 @@ package com.benchwarmer.dribble;
 import com.benchwarmer.ml.Detection;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -28,12 +29,11 @@ public final class DribbleCounter {
         public double followGateBalls = 4.0;     // the ball we follow moves less than this many ball widths between two frames ...
         public double followGateGrowPerSec = 20; // ... plus this many more per second since we last saw it (a missed frame = a bigger jump)
         public double recentSec = 0.3;           // for this long after the last sighting we do not jump to a far-away ball
+        public double sameSpotBalls = 0.5;       // a detection within this many ball widths of one in the previous frame is "the same ball, not moved"
         public double resetAfterSec = 1.5;       // no ball for this long: forget the path
         public double liveStartSec = 0.8;        // "live" window after a single bounce
         public double liveMinSec = 0.5, liveMaxSec = 1.2, liveFactor = 2.2;   // live window = clamp(factor x typical interval)
         public double rateWindowSec = 3.0;
-        public int fillMaxMissed = 3;            // gap filling: at most this many unseen bounces are added between two seen ones
-        public double fillTolerance = 0.2;       // ... when their spacing is a whole multiple of the usual interval (+- this fraction)
     }
 
     private enum Mode { UNKNOWN, DOWN, UP }
@@ -44,9 +44,10 @@ public final class DribbleCounter {
     private double extY, extT, extPrevT = Double.NaN, afterExtT = Double.NaN;   // the current extreme point of the path
     private boolean hasLast;
     private double lastX, lastY, lastSize, lastT = Double.NEGATIVE_INFINITY, prevSampleT = Double.NaN;
+    private double stillX, stillY, stillSince;                    // where the followed ball last moved, and since when it has stayed there
+    private double[] prevCentres = new double[0];                  // x, y pairs of every ball detection of the previous frame
     private int count;
     private final List<Double> bounceTimes = new ArrayList<>();
-    private final List<Double> unitIntervals = new ArrayList<>();   // times between two bounces that were seen one after the other
 
     public DribbleCounter() {
         this(new Config());
@@ -64,6 +65,7 @@ public final class DribbleCounter {
     public double update(double t, List<Detection> balls) {
         if (hasLast && t - lastT > cfg.resetAfterSec) resetTracking();
         Detection b = choose(t, balls);
+        remember(balls);
         if (b == null) return Double.NaN;
 
         double x = (b.left + b.right) / 2.0, y = (b.top + b.bottom) / 2.0, s = (b.width() + b.height()) / 2.0;
@@ -96,7 +98,8 @@ public final class DribbleCounter {
                         boolean gapsOk = (Double.isNaN(extPrevT) || extT - extPrevT <= cfg.maxGapAroundSec)
                                 && afterExtT - extT <= cfg.maxGapAroundSec;
                         if (gapsOk && extT - previous >= cfg.minBounceGapSec) {
-                            addBounce(extT);
+                            bounceTimes.add(extT);
+                            count++;
                             result = extT;
                         }
                         mode = Mode.UP;
@@ -113,6 +116,13 @@ public final class DribbleCounter {
                 }
                 break;
         }
+        // Restart the "lying still" clock when the ball moved, or when we lost sight of it for a while (a dribbled ball that is seen at the
+        // same height before and after a gap has not been lying still in between).
+        if (!hasLast || t - lastT > cfg.recentSec / 2 || Math.hypot(x - stillX, y - stillY) > cfg.sameSpotBalls * s) {
+            stillX = x;
+            stillY = y;
+            stillSince = t;
+        }
         hasLast = true;
         lastX = x;
         lastY = y;
@@ -122,39 +132,6 @@ public final class DribbleCounter {
         return result;
     }
 
-    /**
-     * Records a seen bounce. If the ball was hidden for a while (the zigzag filter cannot see a bounce when its low points were not detected),
-     * the unseen bounces in between are added when the spacing is a whole multiple of the recent regular interval, e.g. 0.8 s when the
-     * dribble has been going at 0.4 s per bounce means exactly one was missed. Irregular gaps (the dribble really stopped) add nothing.
-     */
-    private void addBounce(double bt) {
-        if (!bounceTimes.isEmpty()) {
-            double prev = bounceTimes.get(bounceTimes.size() - 1);
-            double gap = bt - prev;
-            double unit = typicalUnit();
-            int k = Double.isNaN(unit) ? 1 : (int) Math.round(gap / unit);
-            if (k >= 2 && k - 1 <= cfg.fillMaxMissed && Math.abs(gap - k * unit) <= cfg.fillTolerance * k * unit) {
-                for (int i = 1; i < k; i++) {
-                    bounceTimes.add(prev + gap * i / k);
-                    count++;
-                }
-            } else {
-                unitIntervals.add(gap);
-                if (unitIntervals.size() > 5) unitIntervals.remove(0);
-            }
-        }
-        bounceTimes.add(bt);
-        count++;
-    }
-
-    /** Median of the recent intervals between consecutively seen bounces; NaN until there is one. */
-    private double typicalUnit() {
-        if (unitIntervals.size() < 1) return Double.NaN;
-        List<Double> sorted = new ArrayList<>(unitIntervals);
-        java.util.Collections.sort(sorted);
-        return sorted.get(sorted.size() / 2);
-    }
-
     private void setExtreme(double y, double t) {
         extY = y;
         extT = t;
@@ -162,22 +139,63 @@ public final class DribbleCounter {
         afterExtT = Double.NaN;
     }
 
-    /** The ball to follow: the one nearest to where it was a moment ago; right after a gap, the most confident one. */
+    /**
+     * The ball to follow: the one nearest to where it was a moment ago. Far-away balls are ignored for recentSec after the last sighting;
+     * only after a longer gap do we take the most confident ball anywhere.
+     */
     private Detection choose(double t, List<Detection> balls) {
         Detection best = null;
         if (hasLast) {
-            double bestDist = (cfg.followGateBalls + cfg.followGateGrowPerSec * (t - lastT)) * lastSize;
+            // The gate grows while the ball is unseen (a missed frame = a bigger jump) but stops growing at recentSec, so a second ball
+            // lying still far away can never be followed instead of the real ball.
+            double bestDist = (cfg.followGateBalls + cfg.followGateGrowPerSec * Math.min(t - lastT, cfg.recentSec)) * lastSize;
             for (Detection d : balls) {
                 double dist = Math.hypot((d.left + d.right) / 2.0 - lastX, (d.top + d.bottom) / 2.0 - lastY);
+                // A detection that sits exactly where some detection sat in the previous frame, but not where WE were following the ball, is
+                // another ball lying still. Skip it: in a wide gate (real ball missing for a frame) we would otherwise jump to it and lose the real one.
+                if (dist > cfg.sameSpotBalls * lastSize && wasThereLastFrame(d)) continue;
                 if (dist <= bestDist) {
                     bestDist = dist;
                     best = d;
                 }
             }
+            // Stuck on a ball that has lain still for recentSec (we started on a second ball because the real one was not detected yet):
+            // follow the most confident ball that is somewhere else instead.
+            if (best != null && lastT - stillSince >= cfg.recentSec) {
+                Detection other = null;
+                for (Detection d : balls) {
+                    boolean elsewhere = Math.hypot((d.left + d.right) / 2.0 - stillX, (d.top + d.bottom) / 2.0 - stillY) > cfg.sameSpotBalls * lastSize;
+                    if (elsewhere && (other == null || d.score > other.score)) other = d;
+                }
+                if (other != null) return other;
+            }
             if (best != null || t - lastT <= cfg.recentSec) return best;      // just seen: ignore far-away balls (a second ball, a false ball)
         }
-        for (Detection d : balls) if (best == null || d.score > best.score) best = d;
+        for (Detection d : balls) {
+            // after a longer gap the real ball may reappear anywhere, but a ball that has been lying at this very spot all along is not it
+            if (hasLast && Math.hypot((d.left + d.right) / 2.0 - lastX, (d.top + d.bottom) / 2.0 - lastY) > cfg.sameSpotBalls * lastSize
+                    && wasThereLastFrame(d)) continue;
+            if (best == null || d.score > best.score) best = d;
+        }
         return best;
+    }
+
+    private void remember(List<Detection> balls) {
+        prevCentres = new double[balls.size() * 2];
+        for (int i = 0; i < balls.size(); i++) {
+            Detection d = balls.get(i);
+            prevCentres[2 * i] = (d.left + d.right) / 2.0;
+            prevCentres[2 * i + 1] = (d.top + d.bottom) / 2.0;
+        }
+    }
+
+    /** True if some detection of the previous frame lies (almost) exactly where d lies now. */
+    private boolean wasThereLastFrame(Detection d) {
+        double x = (d.left + d.right) / 2.0, y = (d.top + d.bottom) / 2.0, limit = cfg.sameSpotBalls * (d.width() + d.height()) / 2.0;
+        for (int i = 0; i + 1 < prevCentres.length; i += 2) {
+            if (Math.hypot(x - prevCentres[i], y - prevCentres[i + 1]) <= limit) return true;
+        }
+        return false;
     }
 
     private void resetTracking() {
@@ -195,8 +213,8 @@ public final class DribbleCounter {
         resetTracking();
         count = 0;
         bounceTimes.clear();
-        unitIntervals.clear();
         lastT = Double.NEGATIVE_INFINITY;
+        prevCentres = new double[0];
     }
 
     public int count() {
@@ -215,7 +233,7 @@ public final class DribbleCounter {
         if (n >= 2) {
             List<Double> intervals = new ArrayList<>();
             for (int i = Math.max(1, n - 3); i < n; i++) intervals.add(bounceTimes.get(i) - bounceTimes.get(i - 1));
-            java.util.Collections.sort(intervals);
+            Collections.sort(intervals);
             double median = intervals.get(intervals.size() / 2);
             window = Math.max(cfg.liveMinSec, Math.min(cfg.liveMaxSec, cfg.liveFactor * median));
         }

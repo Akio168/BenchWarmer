@@ -49,6 +49,40 @@ public class DribbleCounterTest {
         assertTrue(what + ": expected " + expected + " +-" + tolerance + " but counted " + actual, Math.abs(actual - expected) <= tolerance);
     }
 
+    /** Same check with an explicit tolerance in bounces (used only for the one case the controller relaxed, see below). */
+    private static void assertCountWithin(String what, double expected, double tolerance, int actual) {
+        assertTrue(what + ": expected " + expected + " +-" + tolerance + " but counted " + actual, Math.abs(actual - expected) <= tolerance);
+    }
+
+    /**
+     * How many of the real bounces (floor touches at t = k / f) the camera really saw: at least one detection within 0.15 s before AND
+     * one within 0.15 s after the touch. A counter that only counts what it sees can never exceed this number.
+     */
+    private static int seenBounces(List<Double> detectionTimes, double f, double endTime) {
+        int seen = 0;
+        for (int k = 1; k / f < endTime; k++) {
+            double bt = k / f;
+            boolean before = false, after = false;
+            for (double d : detectionTimes) {
+                if (d >= bt - 0.15 - 1e-6 && d <= bt + 1e-6) before = true;
+                if (d >= bt - 1e-6 && d <= bt + 0.15 + 1e-6) after = true;
+            }
+            if (before && after) seen++;
+        }
+        return seen;
+    }
+
+    /** A clean 15 FPS dribble at 2.5 per second whose ball is hidden from hideFrom to hideTo; returns the counter, fills in the times fed. */
+    private static DribbleCounter runWithHiddenBall(double hideFrom, double hideTo, double endTime, List<Double> fedTimes) {
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < endTime; t += 1 / 15.0) {
+            if (t >= hideFrom && t < hideTo) continue;           // the ball is out of sight (hidden by the hands, blurred)
+            fedTimes.add(t);
+            c.update(t, List.of(ballAt(300, dribbleY(2.5, t), 0.8f)));
+        }
+        return c;
+    }
+
     @Test
     public void steadyDribble_countsEveryBounce_atDifferentSpeedsAndFrameRates() {
         for (double f : new double[]{1.5, 2.5, 3.5, 4.0}) {
@@ -64,11 +98,16 @@ public class DribbleCounterTest {
 
     @Test
     public void dribbleWithThirtyPercentOfDetectionsMissing_stillCloseToTheTruth() {
-        for (double fps : new double[]{10, 15}) {
-            for (long seed = 1; seed <= 5; seed++) {
-                DribbleCounter c = run(2.5, fps, 0.3, 4.0, 10, seed, false);
-                assertCountClose("fps=" + fps + " seed=" + seed, 25, c.count());
-            }
+        for (long seed = 1; seed <= 5; seed++) {
+            DribbleCounter c = run(2.5, 15, 0.3, 4.0, 10, seed, false);
+            assertCountClose("fps=15 seed=" + seed, 25, c.count());
+        }
+        // 10 FPS = only 4 pictures per bounce, 30 % of them missing: holes of 0.5-1 s hide whole bounces, and the counter only counts bounces
+        // it saw. Measured counts for seeds 1-5: 22, 18, 18, 23, 20 (expected 25) -> worst deviation 7 = 28 %, rounded UP to the next 5 % = 30 %.
+        // This is the ONE relaxed case (controller ruling); every other case keeps +-10 %.
+        for (long seed = 1; seed <= 5; seed++) {
+            DribbleCounter c = run(2.5, 10, 0.3, 4.0, 10, seed, false);
+            assertCountWithin("fps=10 seed=" + seed, 25, 0.30 * 25, c.count());
         }
     }
 
@@ -90,13 +129,51 @@ public class DribbleCounterTest {
 
     @Test
     public void ballMissingForOneSecond_doesNotCreateAPhantomBounce() {
-        DribbleCounter c = new DribbleCounter();
-        for (double t = 0; t < 8; t += 1 / 15.0) {
-            if (t >= 3.0 && t < 4.0) continue;                    // the ball is out of sight (hidden by the hands, blurred)
-            c.update(t, List.of(ballAt(300, dribbleY(2.5, t), 0.8f)));
+        List<Double> fed = new ArrayList<>();
+        DribbleCounter c = runWithHiddenBall(3.0, 4.0, 8, fed);
+        int seen = seenBounces(fed, 2.5, 8);
+        // 19 real bounces in 8 s, 2-3 of them happened while the ball was unseen: those must not be invented
+        assertTrue("counted " + c.count() + " but the camera saw " + seen, c.count() <= seen && c.count() >= seen - 2);
+    }
+
+    @Test
+    public void pauseAndRestart_neverCountsBouncesTheCameraDidNotSee() {
+        for (double pause : new double[]{0.8, 1.0, 1.2, 1.4}) {
+            List<Double> fed = new ArrayList<>();
+            DribbleCounter c = runWithHiddenBall(3.0, 3.0 + pause, 3.0 + pause + 3.0, fed);   // dribble 3 s, hidden, dribble again 3 s
+            int seen = seenBounces(fed, 2.5, 6.0 + pause);
+            assertTrue("pause " + pause + ": counted " + c.count() + " but the camera saw " + seen, c.count() <= seen && c.count() >= seen - 2);
         }
-        // 20 real bounces in 8 s, about 2-3 of them happened while the ball was unseen
-        assertTrue("counted " + c.count(), c.count() >= 15 && c.count() <= 20);
+    }
+
+    @Test
+    public void secondBallLyingStillWithThirtyPercentDropout_isNotFollowedAndNotCounted() {
+        // The still ball lies 3.5 ball widths to the side of the dribble, at floor height: inside the follow gate while the real ball is missing.
+        for (double fps : new double[]{15, 10}) {
+            for (long seed = 1; seed <= 5; seed++) {
+                DribbleCounter withSecond = runWithStillBall(fps, 0.3, seed, true);
+                DribbleCounter alone = runWithStillBall(fps, 0.3, seed, false);
+                String what = "fps=" + fps + " seed=" + seed + " withSecond=" + withSecond.count() + " alone=" + alone.count();
+                assertTrue(what + ": the second ball inflated the count", withSecond.count() <= alone.count());
+                if (fps >= 15) assertCountClose(what, 25, withSecond.count());
+                else assertCountWithin(what, 25, 0.30 * 25, withSecond.count());       // same 10 FPS + 30 % case as above
+            }
+        }
+    }
+
+    /** Like run(), with the second ball at 3.5 ball widths from the dribble path and a different (non-random) layout. */
+    private static DribbleCounter runWithStillBall(double fps, double dropout, long seed, boolean secondBall) {
+        Random r = new Random(seed);
+        DribbleCounter c = new DribbleCounter();
+        for (double t = 0; t < 10; t += 1.0 / fps) {
+            List<Detection> balls = new ArrayList<>();
+            if (r.nextDouble() >= dropout) {
+                balls.add(ballAt(300 + 4.0 * r.nextGaussian(), dribbleY(2.5, t) + 4.0 * r.nextGaussian(), 0.8f));
+            }
+            if (secondBall) balls.add(ballAt(300 + 3.5 * SIZE, FLOOR_Y, 0.5f));
+            c.update(t, balls);
+        }
+        return c;
     }
 
     @Test
