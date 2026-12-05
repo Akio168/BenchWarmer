@@ -32,6 +32,14 @@
         <item name="android:paddingEnd">14dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
+        <!-- glass look over the camera picture: dark translucent fill, thin light outline, white text and icon -->
+        <item name="backgroundTint">#B3141B2E</item>
+        <item name="strokeColor">#66FFFFFF</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="iconTint">#FFFFFF</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconPadding">8dp</item>
     </style>
 
     <!-- A full-width choice button inside the settings dialog. -->

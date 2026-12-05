@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The hamburger menu (top left) of the shooting screen. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/menu_fix" android:title="Fix last shot (flip make / miss)" />
-    <item android:id="@+id/menu_notshot" android:title="Last one was not a shot" />
-    <item android:id="@+id/menu_end" android:title="End session / summary" />
-    <item android:id="@+id/menu_map" android:title="Shot map" />
-    <item android:id="@+id/menu_calibrate" android:title="Calibrate court (take a picture)" />
-    <item android:id="@+id/menu_note" android:title="Block note" />
-    <item android:id="@+id/menu_settings" android:title="Settings" />
+    <item android:id="@+id/menu_fix" android:icon="@drawable/ic_undo" android:iconTint="?attr/colorControlNormal" android:title="Fix last shot (flip make / miss)" />
+    <item android:id="@+id/menu_notshot" android:icon="@drawable/ic_close" android:iconTint="?attr/colorControlNormal" android:title="Last one was not a shot" />
+    <item android:id="@+id/menu_end" android:icon="@drawable/ic_stop" android:iconTint="?attr/colorControlNormal" android:title="End session / summary" />
+    <item android:id="@+id/menu_map" android:icon="@drawable/ic_place" android:iconTint="?attr/colorControlNormal" android:title="Shot map" />
+    <item android:id="@+id/menu_calibrate" android:icon="@drawable/ic_camera" android:iconTint="?attr/colorControlNormal" android:title="Calibrate court (take a picture)" />
+    <item android:id="@+id/menu_note" android:icon="@drawable/ic_edit" android:iconTint="?attr/colorControlNormal" android:title="Block note" />
+    <item android:id="@+id/menu_settings" android:icon="@drawable/ic_tune" android:iconTint="?attr/colorControlNormal" android:title="Settings" />
 </menu>

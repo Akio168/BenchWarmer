@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Court calibration screen: a frozen picture, instructions on top, buttons at the bottom. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/black">
@@ -38,7 +39,8 @@
             android:layout_height="wrap_content"
             android:minHeight="44dp"
             android:textSize="13sp"
-            android:text="Retake picture" />
+            android:text="Retake picture"
+            app:icon="@drawable/ic_camera" />
 
         <Button
             android:id="@+id/calibMode"
@@ -47,7 +49,8 @@
             android:layout_height="wrap_content"
             android:minHeight="44dp"
             android:textSize="13sp"
-            android:text="Mode" />
+            android:text="Mode"
+            app:icon="@drawable/ic_swap" />
 
         <Button
             android:id="@+id/calibSkip"
@@ -79,7 +82,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Undo" />
+            android:text="Undo"
+            app:icon="@drawable/ic_undo" />
 
         <Button
             android:id="@+id/calibCourt"
@@ -95,7 +99,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Cancel" />
+            android:text="Cancel"
+            app:icon="@drawable/ic_close" />
 
         <Button
             android:id="@+id/calibSave"
@@ -103,7 +108,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Save" />
+            android:text="Save"
+            app:icon="@drawable/ic_check" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
