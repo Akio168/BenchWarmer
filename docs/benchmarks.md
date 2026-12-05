@@ -135,3 +135,16 @@ on the phone** once `yolo26n_256_ballrimperson_v2_int8.tflite` is copied into `a
 
 The person detector costs roughly 1 FPS on average, far less than the stock COCO model (16.3 -> 12.4 FPS). Heat over 20 minutes not measured yet.
 
+## 2026-12-05 — 17-point YOLO pose (yolo26n-pose INT8 256) on a crop, first phone numbers
+Phone in thermal SEVERE (throttled; the ball/rim detector itself needed 70 ms instead of 50 ms), 1280x960, recording + picture saving on,
+nobody in front of the camera (so the crop was the whole picture), pose and detector in parallel threads:
+
+| pose option | pose ms per run | pipeline FPS |
+|---|---|---|
+| 17-point, CPU, every frame | 67 | 10.6 |
+| 17-point, GPU+CPU, every frame | 65-66 | 10.9-11.3 |
+| MediaPipe lite (earlier, cool phone) | 75-90 | ~14 with pose every 3rd frame |
+
+So the 17-point model is NOT dramatically faster than MediaPipe lite on this phone (guess ~45-50 ms when cool; not measured cool). GPU adds nothing
+(it probably runs on the CPU). Not yet measured: cool phone, 640 width, a person in view (crop + skeleton coverage), the 192-px file.
+

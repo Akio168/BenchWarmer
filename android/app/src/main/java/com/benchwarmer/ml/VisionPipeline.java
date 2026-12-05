@@ -12,6 +12,8 @@ import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtCalibration;
 import com.benchwarmer.shots.ShotLocator;
 import com.benchwarmer.shots.ShotMapStats;
+import com.benchwarmer.tracking.CropPlanner;
+import com.benchwarmer.tracking.LandmarkSmoother;
 import com.benchwarmer.tracking.ShooterTracker;
 import com.benchwarmer.shots.DetectionLog;
 import com.benchwarmer.shots.ShotDetector;
@@ -78,16 +80,23 @@ public final class VisionPipeline implements AutoCloseable {
     public static final class PoseOption {
         final boolean enabled, gpu;
         final int everyNFrames;
+        final boolean yolo17;                     // the 17-point YOLO pose model on a crop around the shooter (instead of MediaPipe)
 
         PoseOption(boolean enabled, boolean gpu, int everyNFrames) {
+            this(enabled, gpu, everyNFrames, false);
+        }
+
+        PoseOption(boolean enabled, boolean gpu, int everyNFrames, boolean yolo17) {
             this.enabled = enabled;
             this.gpu = gpu;
             this.everyNFrames = everyNFrames;
+            this.yolo17 = yolo17;
         }
 
         @Override
         public String toString() {
             if (!enabled) return "off";
+            if (yolo17) return "17-point on the shooter, " + (gpu ? "GPU" : "CPU");
             return (gpu ? "GPU" : "CPU") + (everyNFrames == 1 ? ", every frame" : ", every " + everyNFrames + " frames");
         }
     }
@@ -128,7 +137,9 @@ public final class VisionPipeline implements AutoCloseable {
             new PoseOption(true, false, 2),
             new PoseOption(false, false, 1),
             new PoseOption(true, true, 3),   // index 5 = fastest pose setting (see benchmarks.md)
-            new PoseOption(true, false, 3));
+            new PoseOption(true, false, 3),
+            new PoseOption(true, false, 1, true),   // index 7: 17-point YOLO pose on a crop around the shooter, CPU
+            new PoseOption(true, true, 1, true));   // index 8: same, GPU first
     /**
      * Shot mode doesn't need pose (attempts are detected from the ball), so it starts OFF:
      * faster and cooler. The Pose button can still turn it on.
@@ -141,6 +152,23 @@ public final class VisionPipeline implements AutoCloseable {
 
     private YoloDetector detector;
     private PoseEstimator pose; // created, used and closed only on poseExecutor
+
+    // The 17-point pose model on a crop around the shooter (PoseOption.yolo17). Created / used / closed on poseExecutor.
+    private PoseYoloEstimator poseYolo;
+    private String poseYoloAsset;                                  // found in assets/ (a file with "_pose_" in its name)
+    private final CropPlanner cropPlanner = new CropPlanner();
+    private final LandmarkSmoother poseSmoother = new LandmarkSmoother(poseSmootherConfig());
+    private double[] poseBox;                                      // last person box found by the pose model (picture pixels); written on poseExecutor
+    private double poseBoxT = Double.NEGATIVE_INFINITY;
+    private String poseCropText = "";
+    private final MovingAverage poseYoloMs = new MovingAverage(0.1);
+
+    /** Light smoothing for a model that runs every frame (~15 Hz): the delay it adds must stay small. */
+    private static LandmarkSmoother.Config poseSmootherConfig() {
+        LandmarkSmoother.Config c = new LandmarkSmoother.Config();
+        c.minCutoff = 2.5;
+        return c;
+    }
     private final ExecutorService poseExecutor = Executors.newSingleThreadExecutor();
     private final FrameConverter poseRotator = new FrameConverter(); // used on the pose thread only
     private String detectorStatus = "";
@@ -260,7 +288,14 @@ public final class VisionPipeline implements AutoCloseable {
         try {
             String[] files = this.context.getAssets().list("");
             if (files != null) {
-                for (String f : files) if (f.endsWith(".tflite")) models.add(f);
+                for (String f : files) {
+                    if (!f.endsWith(".tflite")) continue;
+                    if (f.contains("_pose_")) {                          // pose models are not ball/rim detectors
+                        if (poseYoloAsset == null || f.contains("_256_") && f.contains("int8")) poseYoloAsset = f;
+                        continue;
+                    }
+                    models.add(f);
+                }
             }
         } catch (IOException e) {
             Log.e(TAG, "Can't list assets", e);
@@ -387,7 +422,10 @@ public final class VisionPipeline implements AutoCloseable {
         // Start pose on its own thread first, so it runs while YOLO runs below.
         PoseOption poseOpt = poseOptions.get(loadedPose);
         Future<PoseResult> poseFuture = null;
-        if (pose != null && frameCount % poseOpt.everyNFrames == 0) {
+        final double tSec = timestampMs / 1000.0;
+        if (poseYolo != null) {
+            poseFuture = submitYoloPose(frame, rotation, tSec);
+        } else if (pose != null && frameCount % poseOpt.everyNFrames == 0) {
             final PoseEstimator p = pose; // lambdas may only use "final" local variables
             // Pose needs an upright picture; rotate it here on the pose thread, in parallel with YOLO.
             poseFuture = poseExecutor.submit(() -> p.detect(poseRotator.rotate(frame, rotation), timestampMs));
@@ -452,8 +490,14 @@ public final class VisionPipeline implements AutoCloseable {
         // Wait for pose to finish (it must be done before the frame Bitmap is reused).
         if (poseFuture != null) {
             try {
-                lastPose = poseFuture.get();
-                poseMs.add(pose.getLastInferenceMs());
+                PoseResult raw = poseFuture.get();
+                if (poseYolo != null) {
+                    lastPose = poseSmoother.update(tSec, raw);          // keeps the skeleton on screen briefly when a frame finds nobody
+                    poseMs.add(poseYolo.getLastInferenceMs());
+                } else {
+                    lastPose = raw;
+                    poseMs.add(pose.getLastInferenceMs());
+                }
             } catch (ExecutionException | InterruptedException e) {
                 Log.e(TAG, "Pose failed", e);
             }
@@ -543,6 +587,70 @@ public final class VisionPipeline implements AutoCloseable {
         } catch (Exception e) {
             Log.e(TAG, "Could not load the person detector " + best, e);
         }
+    }
+
+    /** Opens the 17-point pose model on the pose thread (nothing happens if no "_pose_" file is in assets/). */
+    private void openPoseYolo(PoseOption opt) {
+        final String asset = poseYoloAsset;
+        if (asset == null) {
+            Log.w(TAG, "No 17-point pose model in assets/ (need e.g. yolo26n_256_pose_int8.tflite, see ml/notebooks/06_export_pose)");
+            return;
+        }
+        poseYolo = onPoseThread(() -> PoseYoloEstimator.create(context, asset, ModelInfo.inputSizeFromFileName(asset), opt.gpu));
+        poseSmoother.reset();
+        cropPlanner.reset();
+        poseBox = null;
+        poseBoxT = Double.NEGATIVE_INFINITY;
+        if (poseYolo != null) Log.i(TAG, "17-point pose: " + asset + " → " + poseYolo.getActiveAccelerator());
+    }
+
+    private void closePoseYolo() {
+        final PoseYoloEstimator old = poseYolo;
+        poseYolo = null;
+        if (old != null) onPoseThread(() -> {
+            old.close();
+            return null;
+        });
+    }
+
+    /**
+     * Starts the 17-point pose model for this frame on the pose thread, so it runs in parallel with the ball/rim detector.
+     * The crop follows the shooter: around the box the pose model itself found a moment ago; else around the shooter box
+     * from the person detector; else the whole picture (fine for a player close to the camera).
+     */
+    private Future<PoseResult> submitYoloPose(Bitmap frame, int rotation, double tSec) {
+        final int uw = FrameConverter.uprightWidth(frame.getWidth(), frame.getHeight(), rotation);
+        final int uh = FrameConverter.uprightHeight(frame.getWidth(), frame.getHeight(), rotation);
+        Detection seed = null;
+        double[] pb = poseBox;
+        if (pb != null && tSec - poseBoxT < 0.6) {
+            seed = new Detection(2, "person", 1f, (float) pb[0], (float) pb[1], (float) pb[2], (float) pb[3]);
+        } else {
+            ShotLocator.TimedBox tb = shooterBoxes.peekLast();
+            if (tb != null && tSec - tb.t < 1.5) {
+                seed = new Detection(2, "person", 1f, (float) tb.left, (float) tb.top, (float) tb.right, (float) tb.bottom);
+            }
+        }
+        int x = 0, y = 0, w = uw, h = uh;
+        if (seed != null) {
+            CropPlanner.Crop c = cropPlanner.plan(seed, uw, uh);
+            x = c.x;
+            y = c.y;
+            w = c.w;
+            h = c.h;
+        } else {
+            cropPlanner.reset();
+        }
+        final int cx = x, cy = y, cw = w, ch = h;
+        poseCropText = cw + "x" + ch + (seed == null ? " (whole picture)" : "");
+        final PoseYoloEstimator est = poseYolo;
+        return poseExecutor.submit(() -> {
+            PoseYoloParser.Person person = est.estimate(frame, rotation, cx, cy, cw, ch);
+            if (person == null) return null;
+            poseBox = PoseConvert.boxInPicture(person, est.inputSize(), cx, cy, cw, ch);
+            poseBoxT = tSec;
+            return PoseConvert.toPoseResult(person, est.inputSize(), cx, cy, cw, ch, uw, uh);
+        });
     }
 
     /** Follows the people in the picture and remembers the shooter's recent boxes. */
@@ -667,7 +775,8 @@ public final class VisionPipeline implements AutoCloseable {
         int p = requestedPose;
         if (p != loadedPose) {
             PoseOption opt = poseOptions.get(p);
-            boolean needNewModel = loadedPose < 0 || pose == null
+            closePoseYolo();                                  // re-opened below if the new option needs it
+            boolean needNewModel = loadedPose < 0 || pose == null || opt.yolo17
                     || poseOptions.get(loadedPose).gpu != opt.gpu || !opt.enabled;
             if (needNewModel && pose != null) {
                 final PoseEstimator old = pose;
@@ -677,7 +786,8 @@ public final class VisionPipeline implements AutoCloseable {
                 });
                 pose = null;
             }
-            if (opt.enabled && pose == null) {
+            if (opt.enabled && opt.yolo17) openPoseYolo(opt);
+            if (opt.enabled && !opt.yolo17 && pose == null) {
                 pose = onPoseThread(() -> PoseEstimator.create(context, opt.gpu));
                 if (pose != null) {
                     Log.i(TAG, "Pose " + opt + " → active: " + pose.getActiveDelegate());
@@ -703,7 +813,10 @@ public final class VisionPipeline implements AutoCloseable {
             sb.append("YOLO: ").append(detectorStatus.isEmpty() ? "off" : detectorStatus).append('\n');
         }
         PoseOption p = poseOptions.get(loadedPose);
-        if (pose != null) {
+        if (poseYolo != null) {
+            sb.append(String.format(Locale.US, "Pose 17-point [%s]  %.1f ms  crop %s", poseYolo.getActiveAccelerator(),
+                    poseMs.get(), poseCropText));
+        } else if (pose != null) {
             sb.append(String.format(Locale.US, "Pose [%s]%s  %.1f ms",
                     pose.getActiveDelegate(),
                     p.everyNFrames == 1 ? "" : " every " + p.everyNFrames, poseMs.get()));
@@ -808,6 +921,7 @@ public final class VisionPipeline implements AutoCloseable {
         detector = null;
         if (personDetector != null) personDetector.close();
         personDetector = null;
+        closePoseYolo();
         final PoseEstimator p = pose;
         pose = null;
         if (p != null) {
