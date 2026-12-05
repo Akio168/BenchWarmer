@@ -17,7 +17,7 @@ how often the ball is found:
 3. **rim crop** - a native-resolution crop around the rim (where the ball goes through),
 4. **shooter crop** - a native-resolution crop around the shooter (where the ball is in the hands and released).
 
-Before you start: upload `roi_test_frames.zip` (from the PC, `ml/data/`) to `MyDrive/BenchWarmer/datasets/`.
+Before you start: the 8 files `roi_test_part1.zip` ... `roi_test_part8.zip` and `roi_test_frames.csv` must be in `MyDrive/BenchWarmer/datasets/`.
 Runtime: **CPU** is enough (about 2 minutes). Then Runtime → **Run all**.
 """)
 
@@ -27,21 +27,25 @@ from google.colab import drive
 drive.mount('/content/drive')
 import os
 DRIVE_ROOT = '/content/drive/MyDrive/BenchWarmer'
-ZIP   = f'{DRIVE_ROOT}/datasets/roi_test_frames.zip'
+DATASETS = f'{DRIVE_ROOT}/datasets'
 MODEL = f'{DRIVE_ROOT}/models/ballrim_v1/yolo26n_320_ballrim_v1_int8.tflite'
 OUT   = f'{DRIVE_ROOT}/datasets/roi_test_out'
 os.makedirs(OUT, exist_ok=True)
-print('frames zip:', os.path.exists(ZIP), '| model:', os.path.exists(MODEL))
+import glob
+print('frame parts:', len(glob.glob(f'{DATASETS}/roi_test_part*.zip')), 'of 8 | frames.csv:', os.path.exists(f'{DATASETS}/roi_test_frames.csv'), '| model:', os.path.exists(MODEL))
 """)
 
 code(r"""
 # 2. Install Ultralytics, unzip the frames.
 %pip install -q -U ultralytics
-import zipfile
+import zipfile, shutil
 DATA = '/content/roi'
-if not os.path.exists(DATA):
-    zipfile.ZipFile(ZIP).extractall(DATA)
-print(len(os.listdir(f'{DATA}/frames')), 'frames')
+if not os.path.exists(f'{DATA}/frames.csv'):
+    os.makedirs(DATA, exist_ok=True)
+    for z in sorted(glob.glob(f'{DATASETS}/roi_test_part*.zip')):
+        zipfile.ZipFile(z).extractall(DATA)
+    shutil.copy(f'{DATASETS}/roi_test_frames.csv', f'{DATA}/frames.csv')
+print(len(os.listdir(f'{DATA}/frames')), 'frames (should be 279)')
 """)
 
 code(r"""
