@@ -350,6 +350,8 @@ Don't start a phase until the previous one runs on the real phone.
 - **Developer to do:** copy `yolo26n_256_ballrimperson_v2_int8.tflite` (and optionally the 320 one) from Drive into `android/app/src/main/assets/` (git-ignored) – safe now, because v1 stays the main detector. Then measure FPS/heat with `--ez persons true`.
 - UI: Settings dialog reordered (camera, court calibration, court type first; benchmark switches last); new **Shot map** button in the bottom bar (the calibration buttons were hidden at the bottom of the scrolling Settings dialog).
 
+**2026-12-05 — calibration with any visible landmarks** – `CourtCalibration.createFromLandmarks` (≥4 of 10 named floor landmarks, least squares, mirror fix, collinearity + outlier refusals), `Homography.fromPoints` takes N points, Calibrate screen has a "Mode" button (4 key corners / any landmarks) and "Can't see it". Simulation: usable calibrations 49 % → 71 % (behind) and 61 % (sideline), median error 0.2-0.4 m at 3-6 px taps (`LandmarkCalibrationTest`, `LandmarkVisibilityReportTest`). 173 tests pass. **Screen flow not tried on the phone yet** (not connected). Details in `docs/shot_map.md`.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

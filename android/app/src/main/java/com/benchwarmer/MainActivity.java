@@ -101,17 +101,18 @@ public class MainActivity extends AppCompatActivity {
                 if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
                 Intent d = r.getData();
                 double[] flat = d.getDoubleArrayExtra(CalibrationActivity.RESULT_TAPS);
-                if (flat == null || flat.length != 8) return;
+                if (flat == null || flat.length < 8 || flat.length % 2 != 0) return;
+                int[] ids = d.getIntArrayExtra(CalibrationActivity.RESULT_LANDMARKS);          // null = the four key corners
                 double ox = d.getDoubleExtra(CalibrationActivity.EXTRA_OFFSET_X, 0), oy = d.getDoubleExtra(CalibrationActivity.EXTRA_OFFSET_Y, 0);
-                double[][] taps = new double[4][2];
-                for (int i = 0; i < 4; i++) {                       // store the taps in STEADY coordinates (camera shake removed)
+                double[][] taps = new double[flat.length / 2][2];
+                for (int i = 0; i < taps.length; i++) {                       // store the taps in STEADY coordinates (camera shake removed)
                     taps[i][0] = flat[2 * i] - ox;
                     taps[i][1] = flat[2 * i + 1] - oy;
                 }
                 try {
                     courtType = CourtModel.Type.fromName(d.getStringExtra(CalibrationActivity.EXTRA_COURT));
-                    setCalibration(CourtCalibration.create(courtType, d.getIntExtra(CalibrationActivity.EXTRA_FRAME_W, 640),
-                            d.getIntExtra(CalibrationActivity.EXTRA_FRAME_H, 480), taps));
+                    setCalibration(CourtCalibration.build(courtType, d.getIntExtra(CalibrationActivity.EXTRA_FRAME_W, 640),
+                            d.getIntExtra(CalibrationActivity.EXTRA_FRAME_H, 480), ids, taps));
                     Toast.makeText(this, "Court calibrated", Toast.LENGTH_SHORT).show();
                 } catch (IllegalArgumentException e) {
                     Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
@@ -281,7 +282,7 @@ public class MainActivity extends AppCompatActivity {
             courtType = courtType.next();
             if (calibration != null) {                              // same taps, other court lines
                 try {
-                    setCalibration(CourtCalibration.create(courtType, calibration.frameWidth, calibration.frameHeight, calibration.taps()));
+                    setCalibration(calibration.withCourt(courtType));
                 } catch (IllegalArgumentException e) {
                     setCalibration(null);
                 }

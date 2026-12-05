@@ -31,7 +31,8 @@ public class CalibrationView extends View {
         void onPointsChanged(List<double[]> points);
     }
 
-    private static final int MAX_POINTS = 4;
+    private int maxPoints = 4;                      // how many markers may be placed now
+    private boolean closedShape = true;             // draw the quadrilateral outline (only for the four key corners)
 
     private final Paint imagePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -82,6 +83,18 @@ public class CalibrationView extends View {
         invalidate();
     }
 
+    /** How many markers may be placed (4 for the key corners; more when tapping landmarks). */
+    public void setMaxPoints(int n, boolean closedShape) {
+        maxPoints = n;
+        this.closedShape = closedShape;
+        invalidate();
+    }
+
+    public void clearPoints() {
+        points.clear();
+        changed();
+    }
+
     public List<double[]> points() {
         return new ArrayList<>(points);
     }
@@ -128,7 +141,7 @@ public class CalibrationView extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 dragging = nearestMarker(touchX, touchY, 36 * dp);
-                if (dragging < 0 && points.size() < MAX_POINTS && insidePicture(touchX, touchY)) {
+                if (dragging < 0 && points.size() < maxPoints && insidePicture(touchX, touchY)) {
                     points.add(new double[]{(touchX - offX()) / fit(), (touchY - offY()) / fit()});
                     dragging = points.size() - 1;
                     changed();
@@ -203,7 +216,7 @@ public class CalibrationView extends View {
                 if (i == 0) quad.moveTo(x, y);
                 else quad.lineTo(x, y);
             }
-            if (points.size() == MAX_POINTS) quad.close();
+            if (closedShape && points.size() == maxPoints) quad.close();
             canvas.drawPath(quad, quadPaint);
         }
         for (int i = 0; i < points.size(); i++) {

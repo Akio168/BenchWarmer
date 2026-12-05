@@ -129,6 +129,26 @@ public final class CourtModel {
                 {keyHalfWidthFreeThrow, freeThrowY}, {-keyHalfWidthFreeThrow, freeThrowY}};
     }
 
+    /** Names of the landmarks of {@link #landmarks()}; "left"/"right" = as seen by a player at the free-throw line facing the basket. */
+    public static final String[] LANDMARK_NAMES = {
+            "key corner on the baseline, LEFT", "key corner on the baseline, RIGHT",
+            "key corner on the free-throw line, LEFT", "key corner on the free-throw line, RIGHT",
+            "MIDDLE of the free-throw line", "MIDDLE of the baseline (right under the basket)",
+            "where the 3-point corner line meets the baseline, LEFT", "where the 3-point corner line meets the baseline, RIGHT",
+            "court corner (sideline meets baseline), LEFT", "court corner (sideline meets baseline), RIGHT"};
+
+    /**
+     * Floor points a person can find in the picture, as {x, y} metres, in the order of {@link #LANDMARK_NAMES}. Seen from a
+     * player at the free-throw line facing the basket, LEFT is +x (the same landmark pairs as {@link #keyCorners()}, which
+     * is listed in the other direction).
+     */
+    public double[][] landmarks() {
+        double kb = keyHalfWidthBaseline, kf = keyHalfWidthFreeThrow, b = baselineY();
+        return new double[][]{
+                {kb, b}, {-kb, b}, {kf, freeThrowY}, {-kf, freeThrowY}, {0, freeThrowY}, {0, b},
+                {cornerX, b}, {-cornerX, b}, {halfWidth, b}, {-halfWidth, b}};
+    }
+
     public boolean isOnCourt(double x, double y) {
         return Math.abs(x) <= halfWidth && y >= baselineY() && y <= centreLineY();
     }
