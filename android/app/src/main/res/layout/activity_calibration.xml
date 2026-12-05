@@ -23,6 +23,33 @@
         android:textColor="@android:color/white"
         android:textSize="15sp" />
 
+    <!-- How to calibrate (4 key corners or any landmarks you can see) and skipping a landmark: small, top right, so the picture stays visible. -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/calibMode"
+            style="@style/TonalAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:textSize="13sp"
+            android:text="Mode" />
+
+        <Button
+            android:id="@+id/calibSkip"
+            style="@style/TonalAction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:textSize="13sp"
+            android:text="Can't see it" />
+    </LinearLayout>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -31,29 +58,6 @@
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:paddingBottom="4dp">
-
-        <!-- First row: how to calibrate (4 key corners or any landmarks you can see) and skipping a landmark. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/calibMode"
-                style="@style/TonalAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="3"
-                android:text="Mode" />
-
-            <Button
-                android:id="@+id/calibSkip"
-                style="@style/TonalAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="2"
-                android:text="Can't see it" />
-        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
