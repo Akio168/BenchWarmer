@@ -27,10 +27,38 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:paddingBottom="4dp">
+
+        <!-- First row: how to calibrate (4 key corners or any landmarks you can see) and skipping a landmark. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/calibMode"
+                style="@style/TonalAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="3"
+                android:text="Mode" />
+
+            <Button
+                android:id="@+id/calibSkip"
+                style="@style/TonalAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="2"
+                android:text="Can't see it" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
         <Button
             android:id="@+id/calibUndo"
@@ -63,5 +91,6 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Save" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

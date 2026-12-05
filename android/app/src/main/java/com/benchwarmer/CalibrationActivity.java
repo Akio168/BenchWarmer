@@ -22,6 +22,7 @@ import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.shots.Homography;
 import com.benchwarmer.ui.CalibrationView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -36,7 +37,7 @@ public class CalibrationActivity extends AppCompatActivity {
 
     public static final String EXTRA_IMAGE = "image", EXTRA_DEMO = "demo", EXTRA_COURT = "court",
             EXTRA_OFFSET_X = "offsetX", EXTRA_OFFSET_Y = "offsetY", EXTRA_FRAME_W = "frameW", EXTRA_FRAME_H = "frameH",
-            RESULT_TAPS = "taps";
+            RESULT_TAPS = "taps", RESULT_LANDMARKS = "landmarks";
 
     private static final String[] STEPS = {
             "1/4  Tap a corner of the KEY (the painted box under the basket) where it meets the BASELINE, the line under the basket.",
@@ -44,6 +45,17 @@ public class CalibrationActivity extends AppCompatActivity {
             "3/4  Tap the free-throw-line corner of the key on the same side as tap 2.",
             "4/4  Tap the free-throw-line corner of the key on the same side as tap 1."};
 
+    /**
+     * Landmark mode: the order in which landmarks are asked for (indexes into CourtModel.landmarks()): the ones a camera
+     * standing on the court usually sees first (far end of the court), the near ones last. Any can be skipped.
+     */
+    private static final int[] LANDMARK_ORDER = {0, 1, 5, 6, 7, 8, 9, 4, 2, 3};
+
+    private boolean landmarkMode;
+    private final List<Integer> ids = new ArrayList<>();             // landmark of each placed marker (landmark mode)
+    private final ArrayList<Integer> promptHistory = new ArrayList<>();
+    private int promptIdx;                                           // next landmark to ask for (index into LANDMARK_ORDER)
+    private Button modeButton, skipButton;
     private CalibrationView view;
     private TextView help;
     private Button save, courtButton;
@@ -75,9 +87,29 @@ public class CalibrationActivity extends AppCompatActivity {
         help = findViewById(R.id.calibrationHelp);
         save = findViewById(R.id.calibSave);
         courtButton = findViewById(R.id.calibCourt);
+        modeButton = findViewById(R.id.calibMode);
+        skipButton = findViewById(R.id.calibSkip);
         view.setImage(bitmap);
-        view.setListener(this::update);
-        findViewById(R.id.calibUndo).setOnClickListener(v -> view.removeLastPoint());
+        view.setListener(this::onMarkersChanged);
+        findViewById(R.id.calibUndo).setOnClickListener(v -> {
+            if (landmarkMode && view.points().isEmpty() && promptIdx > 0) {          // only skips so far: take the last skip back
+                promptIdx--;
+                update(view.points());
+            } else {
+                view.removeLastPoint();
+            }
+        });
+        modeButton.setOnClickListener(v -> {
+            landmarkMode = !landmarkMode;
+            ids.clear();
+            promptHistory.clear();
+            promptIdx = 0;
+            view.clearPoints();                                                       // also refreshes the screen
+        });
+        skipButton.setOnClickListener(v -> {
+            if (promptIdx < LANDMARK_ORDER.length) promptIdx++;
+            update(view.points());
+        });
         findViewById(R.id.calibCancel).setOnClickListener(v -> finish());
         courtButton.setOnClickListener(v -> {
             courtType = courtType.next();
@@ -86,12 +118,13 @@ public class CalibrationActivity extends AppCompatActivity {
         save.setOnClickListener(v -> {
             if (current == null) return;
             double[][] taps = current.taps();
-            double[] flat = new double[8];
-            for (int i = 0; i < 4; i++) {
+            double[] flat = new double[2 * taps.length];
+            for (int i = 0; i < taps.length; i++) {
                 flat[2 * i] = taps[i][0];
                 flat[2 * i + 1] = taps[i][1];
             }
-            setResult(RESULT_OK, new Intent().putExtra(RESULT_TAPS, flat).putExtra(EXTRA_FRAME_W, frameW)
+            setResult(RESULT_OK, new Intent().putExtra(RESULT_TAPS, flat).putExtra(RESULT_LANDMARKS, current.landmarkIds())
+                    .putExtra(EXTRA_FRAME_W, frameW)
                     .putExtra(EXTRA_FRAME_H, frameH).putExtra(EXTRA_COURT, courtType.name())
                     .putExtra(EXTRA_OFFSET_X, in.getDoubleExtra(EXTRA_OFFSET_X, 0))
                     .putExtra(EXTRA_OFFSET_Y, in.getDoubleExtra(EXTRA_OFFSET_Y, 0)));
@@ -100,28 +133,63 @@ public class CalibrationActivity extends AppCompatActivity {
         update(view.points());
     }
 
+    /** A marker was placed, moved or removed: keep the landmark list in step, then refresh. */
+    private void onMarkersChanged(List<double[]> pts) {
+        if (landmarkMode) {
+            while (pts.size() > ids.size() && promptIdx < LANDMARK_ORDER.length) {             // a new marker = the landmark being asked for
+                promptHistory.add(promptIdx);
+                ids.add(LANDMARK_ORDER[promptIdx]);
+                promptIdx++;
+            }
+            while (pts.size() < ids.size()) {                                                  // undo: ask for that landmark again
+                ids.remove(ids.size() - 1);
+                promptIdx = promptHistory.remove(promptHistory.size() - 1);
+            }
+        }
+        update(pts);
+    }
+
     /** Instructions, the court lines and the Save button follow the markers. */
     private void update(List<double[]> pts) {
         courtButton.setText("Court: " + courtType.label());
+        modeButton.setText(landmarkMode ? "Mode: any landmarks I can see" : "Mode: the 4 key corners");
+        skipButton.setVisibility(landmarkMode ? android.view.View.VISIBLE : android.view.View.GONE);
         current = null;
         view.setCalibration(null);
         save.setEnabled(false);
         help.setTextColor(Color.WHITE);
-        if (pts.size() < 4) {
-            help.setText(STEPS[pts.size()] + "\nThe whole key must be visible. Drag a marker to move it.");
+        boolean more = landmarkMode ? promptIdx < LANDMARK_ORDER.length : pts.size() < 4;
+        view.setMaxPoints(landmarkMode ? ids.size() + (more ? 1 : 0) : 4, !landmarkMode);
+        String ask = "";
+        if (more) {
+            ask = landmarkMode
+                    ? "Tap #" + (pts.size() + 1) + ": the " + CourtModel.LANDMARK_NAMES[LANDMARK_ORDER[promptIdx]]
+                    + ".\n(LEFT and RIGHT as seen by a player at the free-throw line facing the basket. Not in the picture? Tap \"Can't see it\".)"
+                    : STEPS[pts.size()] + "\nThe whole key must be visible. Drag a marker to move it.";
+        }
+        int needed = landmarkMode ? 4 : 4;
+        if (pts.size() < needed) {
+            help.setText(more ? ask : "Fewer than 4 landmarks were tapped. Undo to tap more.");
             return;
         }
-        double[][] taps = new double[4][];
-        for (int i = 0; i < 4; i++) taps[i] = pts.get(i);
+        double[][] taps = new double[pts.size()][];
+        for (int i = 0; i < taps.length; i++) taps[i] = pts.get(i);
         try {
-            current = CourtCalibration.create(courtType, frameW, frameH, taps);
+            if (landmarkMode) {
+                int[] idArr = new int[ids.size()];
+                for (int i = 0; i < idArr.length; i++) idArr[i] = ids.get(i);
+                current = CourtCalibration.createFromLandmarks(courtType, frameW, frameH, idArr, taps);
+            } else {
+                current = CourtCalibration.create(courtType, frameW, frameH, taps);
+            }
             view.setCalibration(current);
             help.setText("Do the GREEN lines sit on the real court lines (key, free-throw line, 3-point line)? "
-                    + "If not, drag a marker, or check the court type. Then Save.");
+                    + "If not, drag a marker, or check the court type. Then Save."
+                    + (more && landmarkMode ? "\nMore landmarks make it more exact: " + ask.split("\\.\\n")[0] : ""));
             save.setEnabled(true);
         } catch (IllegalArgumentException e) {
             help.setTextColor(Color.rgb(255, 120, 110));
-            help.setText(e.getMessage());
+            help.setText(e.getMessage() + (more && landmarkMode ? "\n" + ask : ""));
         }
     }
 

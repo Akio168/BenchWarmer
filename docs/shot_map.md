@@ -36,11 +36,24 @@ The 0 px row is only box noise on the feet (a low camera sees little depth). A f
 off, so expect roughly 0.5-1 m error and 75-88 % of shots in the right zone: good for "where do I shoot well", not for precise charts.
 Accuracy falls fastest at the far end (center camera).
 
+## Calibrating with other landmarks (added 2026-12-05, after the problem below was found)
+Calibrate screen > button "Mode": **any landmarks I can see**. The app asks for up to 10 floor landmarks in the order a camera on the
+court usually sees them (key corners on the baseline, middle of the baseline, 3-point corner line meets baseline, court corners, then
+the nearer free-throw-line points); "Can't see it" skips one; 4 or more taps (not 3 on one line, spread over the court) are enough and
+more are averaged (least squares, `Homography.fromPoints` now takes N points). LEFT/RIGHT = as seen by a player at the free-throw line
+facing the basket; if all labels are swapped the fit notices the mirror image and fixes it (a real floor can't be mirrored). A tap that
+is far from where the others put it is refused ("drag the wrong marker").
+Simulation (`LandmarkCalibrationTest`, 150 cameras per placement, all landmarks inside the picture used):
+| placement | all 4 key corners in the picture | enough landmarks | 3 px tap error: median / right zone | 6 px |
+|---|---|---|---|---|
+| behind | 49 % | **71 %** | 0.23 m / 94 % | 0.38 m / 90 % |
+| sideline | 49 % | **61 %** | 0.27 m / 91 % | 0.44 m / 86 % |
+| center | 100 % | 100 % | 0.30 m / 92 % | 0.60 m / 87 % |
+Still 29-39 % of on-court set-ups have too few landmarks in the picture (aim the camera so the key is inside, or step back). Not
+tried on the phone yet (the phone was not connected); the maths is covered by tests, the screen flow is not.
+
 ## Known problems
-* **The four key corners are not always in the picture.** With the camera on the court (behind / sideline set-ups) all four
-  corners fit in only ~50 % of the simulated set-ups (the nearer free-throw corners fall below the bottom of the frame); at half
-  court always. Needed: other calibration landmarks (more points: free-throw line centre, 3-point corner, sideline/baseline crossing)
-  and a least-squares fit with more than 4 points. Not built.
+* **The four key corners are not always in the picture** (49 % of the simulated on-court set-ups): use the landmark mode above.
 * A calibration holds for ONE tripod set-up: it is dropped when the camera position or picture size changes; the app does not
   detect a moved tripod beyond the small shake offset.
 * Jump shots: feet taken before the jump; a shooter who steps into the shot is still placed too close to the basket.

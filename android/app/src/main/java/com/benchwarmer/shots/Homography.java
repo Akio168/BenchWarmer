@@ -29,16 +29,23 @@ public final class Homography {
      * @throws IllegalArgumentException if the points are (nearly) on a line, so no unique solution exists
      */
     public static Homography fromPoints(double[][] src, double[][] dst) {
-        if (src.length != 4 || dst.length != 4) throw new IllegalArgumentException("exactly 4 points are needed");
+        if (src.length < 4 || src.length != dst.length) throw new IllegalArgumentException("at least 4 matching points are needed");
+        int n = src.length;
         double[] ts = normalisation(src), td = normalisation(dst);
         double[][] a = new double[8][9];                  // 8 equations, 8 unknowns + right-hand side
-        for (int i = 0; i < 4; i++) {
+        // With more than 4 points the equations can't all hold exactly: take the "least squares" solution (the one with the
+        // smallest total error) by solving the normal equations Aᵀ·A·h = Aᵀ·b. With exactly 4 points this is the exact solution.
+        double[][] rows = new double[2 * n][9];
+        for (int i = 0; i < n; i++) {
             double x = ts[0] * src[i][0] + ts[1] * src[i][1] + ts[2];
             double y = ts[3] * src[i][0] + ts[4] * src[i][1] + ts[5];
             double u = td[0] * dst[i][0] + td[1] * dst[i][1] + td[2];
             double v = td[3] * dst[i][0] + td[4] * dst[i][1] + td[5];
-            a[2 * i] = new double[]{x, y, 1, 0, 0, 0, -u * x, -u * y, u};
-            a[2 * i + 1] = new double[]{0, 0, 0, x, y, 1, -v * x, -v * y, v};
+            rows[2 * i] = new double[]{x, y, 1, 0, 0, 0, -u * x, -u * y, u};
+            rows[2 * i + 1] = new double[]{0, 0, 0, x, y, 1, -v * x, -v * y, v};
+        }
+        for (double[] r : rows) {
+            for (int i = 0; i < 8; i++) for (int j = 0; j < 9; j++) a[i][j] += r[i] * r[j];
         }
         double[] sol = solve(a);
         double[] hn = {sol[0], sol[1], sol[2], sol[3], sol[4], sol[5], sol[6], sol[7], 1};
@@ -93,11 +100,11 @@ public final class Homography {
     private static double[] normalisation(double[][] p) {
         double cx = 0, cy = 0;
         for (double[] q : p) {
-            cx += q[0] / 4;
-            cy += q[1] / 4;
+            cx += q[0] / p.length;
+            cy += q[1] / p.length;
         }
         double mean = 0;
-        for (double[] q : p) mean += Math.hypot(q[0] - cx, q[1] - cy) / 4;
+        for (double[] q : p) mean += Math.hypot(q[0] - cx, q[1] - cy) / p.length;
         if (mean < 1e-12) throw new IllegalArgumentException("the points are all the same");
         double s = Math.sqrt(2) / mean;
         return new double[]{s, 0, -s * cx, 0, s, -s * cy};
