@@ -39,3 +39,19 @@ By rule reason (n | right | wrong | not a shot):
    The centre view needs a closer look at the ball (ROI detection, see CLAUDE.md plan) - the rule above is a stop-gap.
 6. Housekeeping facts: changing a setting while the app runs starts a new recording file but keeps the score; the middle video spans 5 files. The side file's camera tag
    was `center` (wrong); the recording files had no pose/person info before the `#setup` line was added (commit fbd91a1).
+
+## Candidate false-attempt fixes tested on the real labels (`RealLabelsReportTest`, replay = live results exactly: 66/66 side events, 51/57 verdicts right)
+| setting | middle: real shots still found / false attempts left / verdicts right | side: real found / false left / right |
+|---|---|---|
+| live rules | 100 of 101 / 5 / 66 of 100 | 57 of 57 / 9 / 51 of 57 |
+| A: ball seen in >= 2 frames (`minTrackHits` 2) | 89 of 101 (**loses 12**) / 3 / 63 of 89 | 57 of 57 / 7 / 51 of 57 |
+| A: >= 3 frames | 87 of 101 (loses 14) / 2 / 62 of 87 | 57 of 57 / 6 / 51 of 57 |
+| B: ignore a ball that never moves (`staticSpotSec` 2.5) | no change | no change |
+Verdict: A costs real shots at the centre (the tiny ball is seen in few frames) and removes only 2-3 false attempts; B does nothing here (no stationary second ball involved).
+Neither is switched on. A for non-centre cameras only would remove 2-3 of 9 false attempts at no cost, a small gain.
+
+## Caveat on the NOT_A_SHOT labels (found 2026-12-06)
+The review pictures were cut around ONE rim position per file. Side shot 1 was recorded while the camera still pointed elsewhere (rim at x~644, later x~787):
+the picture showed trees and no ball, and was labelled NOT_A_SHOT, but re-cut around the rim at that moment (`test_videos/review/recheck/`) the ball is clearly
+thrown at the hoop and misses. So some NOT_A_SHOT labels (side 1, maybe middle 7/15/21/64/75/88) may be real shots; side shot 4 shows the camera moving (hoop
+displaced from the rim box), a plausible genuine false attempt. The 15 NOT_A_SHOT pictures were regenerated for a second look.
