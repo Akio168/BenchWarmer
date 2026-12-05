@@ -164,7 +164,8 @@ public final class ShotSession {
         }
         ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
         if (e != null) {
-            e = withModelOpinion(e);
+            e = withModelOpinion(e);                              // the model sees the rules' ORIGINAL verdict
+            e = centreRule(e, cameraIndex == CameraPosition.CENTER.ordinal(), shotCfg.lostBallNearRimIsMakeAtCentre);
             stats.add(e);
             lastShot = e;
         }
@@ -231,6 +232,14 @@ public final class ShotSession {
         stats.undo(old);
         lastShot = null;
         return old;
+    }
+
+    /** At half court a shot the rules could not follow to its end is counted as a make (see ShotConfig). */
+    static ShotEvent centreRule(ShotEvent e, boolean centre, boolean enabled) {
+        if (!enabled || !centre || e.made) return e;
+        if (!"timeout".equals(e.reason) && !"decided after waiting at the rim".equals(e.reason)) return e;
+        return new ShotEvent(true, e.attemptTime, e.resultTime, "ball lost near the rim (centre view: counted as make)",
+                e.modelMakeProbability);
     }
 
     /**

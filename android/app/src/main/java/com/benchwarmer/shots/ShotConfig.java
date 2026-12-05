@@ -18,6 +18,15 @@ public final class ShotConfig {
     public int minTrackHits = 1;
 
     /**
+     * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
+     * the rim" - count it as a MAKE instead of a miss. From half court the ball is tiny and the shooter hides it, and a swish
+     * simply vanishes in the net. Real session 2026-12-05 (centre, 101 labelled shots): these two verdicts were right 7 of
+     * 32 times as "miss"; as "make" they would have been right 25 of 32. Does NOT apply to other camera positions
+     * (side view: only 3 such shots, none a real make).
+     */
+    public boolean lostBallNearRimIsMakeAtCentre = true;
+
+    /**
      * Where the actual ring is inside the "rim" box, as a fraction of the box height from its top.
      * Our training labels box the ring AND the net, so the ring is near the top (real videos:
      * a 44×39 px box with the ring in its top quarter). For a thin ring-only box this is still fine.
