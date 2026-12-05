@@ -32,6 +32,15 @@
         android:orientation="vertical">
 
         <Button
+            android:id="@+id/calibRetake"
+            style="@style/TonalAction"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:textSize="13sp"
+            android:text="Retake picture" />
+
+        <Button
             android:id="@+id/calibMode"
             style="@style/TonalAction"
             android:layout_width="wrap_content"

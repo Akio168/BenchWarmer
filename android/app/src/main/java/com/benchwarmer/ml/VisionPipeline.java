@@ -343,6 +343,14 @@ public final class VisionPipeline implements AutoCloseable {
         resetRequested = true;
     }
 
+    private volatile String blockNote = "";
+    private String writtenNote;                          // analysis thread: the note already in the current file
+
+    /** UI thread: a free-text note for the recordings ("20 min centre, bank shots"); written into the CSV as a #note line. */
+    public void setBlockNote(String note) {
+        blockNote = note == null ? "" : note.trim();
+    }
+
     /** UI thread: where the phone stands. A change starts a new session (score 0/0, new files). */
     public void setCameraPosition(CameraPosition position) {
         cameraPosition = position;
@@ -751,6 +759,11 @@ public final class VisionPipeline implements AutoCloseable {
                     }
                 }
             }
+            String note = blockNote;
+            if (!note.equals(writtenNote == null ? "" : writtenNote) || (writtenNote == null && !note.isEmpty())) {
+                recorder.note(note);
+                writtenNote = note;
+            }
             int index = recorder.frames();          // this frame's number in the CSV (read BEFORE writing it)
             recorder.frame(t, detections, cameraMoving);
             if (shot != null) recorder.shot(shot);
@@ -763,6 +776,7 @@ public final class VisionPipeline implements AutoCloseable {
     }
 
     private void closeRecorder() {
+        writtenNote = null;
         if (clips != null) {
             clips.close();                          // finishes the pictures still being written
             clips = null;

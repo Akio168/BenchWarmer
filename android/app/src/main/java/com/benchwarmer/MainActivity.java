@@ -11,7 +11,9 @@ import android.os.PowerManager;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -19,6 +21,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.ImageProxy;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -77,6 +80,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean uiDemo;                     // look at the design with made-up numbers (adb extra "ui_demo")
     private static final String PREF_COURT_TYPE = "court_type";
     private static final String PREF_CALIBRATION = "court_calibration";
+    private static final String PREF_NOTE = "block_note";
+    private String blockNote = "";
     private CourtModel.Type courtType = CourtModel.Type.FIBA;
     private CourtCalibration calibration;       // null until the user has calibrated (UI thread only)
     private boolean waitingForSnapshot;         // "Calibrate court" was pressed; the next camera picture goes to the calibration screen
@@ -98,6 +103,10 @@ public class MainActivity extends AppCompatActivity {
     /** The result of the court calibration screen: the four taps (picture pixels) and the court type. */
     private final ActivityResultLauncher<Intent> calibrationLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() == RESULT_FIRST_USER) {            // "Retake" on the calibration screen
+                    enterCaptureMode();
+                    return;
+                }
                 if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
                 Intent d = r.getData();
                 double[] flat = d.getDoubleArrayExtra(CalibrationActivity.RESULT_TAPS);
@@ -170,9 +179,27 @@ public class MainActivity extends AppCompatActivity {
             pipeline.requestDiscardLastShot();
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
-        findViewById(R.id.endButton).setOnClickListener(v -> showSessionSummary());
-        findViewById(R.id.mapButton).setOnClickListener(v -> showShotMap());
-        findViewById(R.id.settingsButton).setOnClickListener(v -> showSettings());
+        // Hamburger menu (top left): everything that isn't needed while the ball is flying.
+        blockNote = prefs.getString(PREF_NOTE, "");
+        pipeline.setBlockNote(blockNote);
+        findViewById(R.id.menuButton).setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(this, v);            // a small dropdown list attached to the button
+            menu.inflate(R.menu.main_menu);
+            menu.setOnMenuItemClickListener(item -> {
+                int id = item.getItemId();
+                if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
+                else if (id == R.id.menu_notshot) pipeline.requestDiscardLastShot();
+                else if (id == R.id.menu_end) showSessionSummary();
+                else if (id == R.id.menu_map) showShotMap();
+                else if (id == R.id.menu_calibrate) enterCaptureMode();
+                else if (id == R.id.menu_note) showNoteDialog();
+                else if (id == R.id.menu_settings) showSettings();
+                return true;
+            });
+            menu.show();
+        });
+        findViewById(R.id.captureCancel).setOnClickListener(v -> exitCaptureMode());
+        findViewById(R.id.captureShutter).setOnClickListener(v -> takeCalibrationPicture());
         if (!prefs.getBoolean(PREF_HINT_FIX, false)) {         // one-time tip: the long-press is easy to miss
             prefs.edit().putBoolean(PREF_HINT_FIX, true).apply();
             Toast.makeText(this, "Tip: tap \"Fix last\" to flip the last verdict, hold it if it was not a shot.",
@@ -237,8 +264,46 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Asks for a frozen picture; when it arrives (next camera frame) the calibration screen opens. */
-    private void startCalibration() {
+    /** A free-text note for the recording ("20 min centre, bank shots"), saved in the session file. */
+    private void showNoteDialog() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setSingleLine(true);
+        input.setText(blockNote);
+        input.setHint("e.g. centre 20 min, bank + normal shots");
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad, pad, pad);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Block note")
+                .setMessage("Written into the next recording lines, so you can tell the files apart later.")
+                .setView(input)
+                .setPositiveButton("Save", (d, w) -> {
+                    blockNote = input.getText().toString().trim();
+                    prefs.edit().putString(PREF_NOTE, blockNote).apply();
+                    pipeline.setBlockNote(blockNote);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Calibrate: shows the live camera with a round shutter button; the user frames the court and takes the picture when ready. */
+    private void enterCaptureMode() {
+        findViewById(R.id.captureHint).setVisibility(View.VISIBLE);
+        findViewById(R.id.captureBar).setVisibility(View.VISIBLE);
+        findViewById(R.id.menuButton).setVisibility(View.GONE);
+        findViewById(R.id.fixButton).setVisibility(View.GONE);
+    }
+
+    private void exitCaptureMode() {
+        findViewById(R.id.captureHint).setVisibility(View.GONE);
+        findViewById(R.id.captureBar).setVisibility(View.GONE);
+        findViewById(R.id.menuButton).setVisibility(View.VISIBLE);
+        findViewById(R.id.fixButton).setVisibility(View.VISIBLE);
+    }
+
+    /** The shutter was pressed: asks for a frozen picture; when it arrives (next camera frame) the calibration screen opens. */
+    private void takeCalibrationPicture() {
+        exitCaptureMode();
         waitingForSnapshot = true;
         pipeline.requestFrameSnapshot();
         Toast.makeText(this, "Hold still - capturing the picture...", Toast.LENGTH_SHORT).show();
@@ -246,6 +311,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Camera position, picture size and the benchmark switches. Each button cycles to the next choice. */
     private void showSettings() {
+        final androidx.appcompat.app.AlertDialog[] settingsDialog = new androidx.appcompat.app.AlertDialog[1];
         View content = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
         Button cam = content.findViewById(R.id.settingCamera);
         Button res = content.findViewById(R.id.settingRes);
@@ -277,7 +343,10 @@ public class MainActivity extends AppCompatActivity {
             clearCalibration();
             refresh.run();
         });
-        calib.setOnClickListener(v -> startCalibration());
+        calib.setOnClickListener(v -> {
+            settingsDialog[0].dismiss();
+            enterCaptureMode();
+        });
         court.setOnClickListener(v -> {
             courtType = courtType.next();
             if (calibration != null) {                              // same taps, other court lines
@@ -299,7 +368,7 @@ public class MainActivity extends AppCompatActivity {
             pipeline.cyclePose();
             refresh.run();
         });
-        new MaterialAlertDialogBuilder(this)
+        settingsDialog[0] = new MaterialAlertDialogBuilder(this)
                 .setTitle("Settings")
                 .setView(content)
                 .setPositiveButton("Close", null)
@@ -359,8 +428,9 @@ public class MainActivity extends AppCompatActivity {
             String thermal = thermalStatus();
             String hud = showDetails
                     ? result.hud + "\nThermal: " + thermal
-                    : String.format(java.util.Locale.US, "%.0f FPS · %s%s", fpsCounter.getFps(), cameraPosition.label(),
-                            thermal.equals("OK") ? "" : " · " + thermal);
+                    : String.format(java.util.Locale.US, "%.0f FPS · %s%s%s", fpsCounter.getFps(), cameraPosition.label(),
+                            thermal.equals("OK") ? "" : " · " + thermal,
+                            blockNote.isEmpty() ? "" : " · " + blockNote);
             if (++hudFrames % 30 == 0) {
                 Log.i("Bench", "Thermal: " + thermalStatus());
             }

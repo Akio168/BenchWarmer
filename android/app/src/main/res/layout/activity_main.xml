@@ -32,72 +32,99 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintTop_toTopOf="@id/previewView" />
 
-    <!-- Small status label in the top-left corner: speed and where the phone stands. Tap it for the full benchmark text. -->
+    <!-- Hamburger menu, top left: Fix last, End session, Shot map, Calibrate, Block note, Settings. Small, so the picture stays visible. -->
+    <Button
+        android:id="@+id/menuButton"
+        style="@style/SmallAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="10dp"
+        android:text="☰"
+        android:textSize="20sp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Status line at the bottom: speed, camera position, block note. Tap it for the full benchmark text. -->
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_margin="12dp"
+        android:layout_margin="10dp"
         android:background="@drawable/bg_chip"
         android:fontFamily="monospace"
         android:paddingStart="12dp"
-        android:paddingTop="6dp"
+        android:paddingTop="5dp"
         android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
+        android:paddingBottom="5dp"
         android:text="Starting camera…"
         android:textColor="@android:color/white"
         android:textSize="12sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- Fix last: used often during shooting, so it stays outside the menu, but small. Tap = flip make/miss, hold = not a shot. -->
+    <Button
+        android:id="@+id/fixButton"
+        style="@style/SmallAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="10dp"
+        android:text="Fix last"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Picture-taking for the court calibration: shown only while calibrating. -->
+    <TextView
+        android:id="@+id/captureHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_chip"
+        android:maxWidth="560dp"
+        android:padding="12dp"
+        android:text="Frame the court so the key and the baseline are inside the picture, hold the phone still, then press the round button."
+        android:textColor="@android:color/white"
+        android:textSize="14sp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Bottom bar: three big buttons.
-           Fix last     : tap = flip MAKE/MISS of the last shot, hold = "that was not a shot"
-           End session  : shows the summary (shots, accuracy, time, best streak)
-           Shot map     : the court with the located shots (needs a court calibration and a person detector)
-           Settings     : camera position, resolution and the benchmark switches (YOLO, pose) -->
     <LinearLayout
-        android:id="@+id/bottomBar"
-        android:layout_width="0dp"
+        android:id="@+id/captureBar"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="4dp"
+        android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
         <Button
-            android:id="@+id/fixButton"
-            style="@style/PrimaryAction"
-            android:layout_width="0dp"
+            android:id="@+id/captureCancel"
+            style="@style/SmallAction"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Fix last" />
+            android:layout_marginEnd="24dp"
+            android:text="Cancel" />
 
         <Button
-            android:id="@+id/endButton"
+            android:id="@+id/captureShutter"
             style="@style/PrimaryAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="End session" />
-
-        <Button
-            android:id="@+id/mapButton"
-            style="@style/PrimaryAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Shot map" />
-
-        <Button
-            android:id="@+id/settingsButton"
-            style="@style/TonalAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Settings" />
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:insetLeft="0dp"
+            android:insetRight="0dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="📷"
+            android:textSize="28sp"
+            app:cornerRadius="36dp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
