@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ball bouncing on the floor (ball, motion arcs, floor line) for the "Dribble trainer" card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F28C28"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M12,3a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9 M12,3L12,12 M7.5,7.5L16.5,7.5 M7,16C9,19 15,19 17,16 M4,21L20,21" />
+</vector>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The hamburger menu (top left) of the shooting screen. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_home" android:icon="@drawable/ic_swap" android:iconTint="?attr/colorControlNormal" android:title="Switch mode (start screen)" />
     <item android:id="@+id/menu_fix" android:icon="@drawable/ic_undo" android:iconTint="?attr/colorControlNormal" android:title="Fix last shot (flip make / miss)" />
     <item android:id="@+id/menu_notshot" android:icon="@drawable/ic_close" android:iconTint="?attr/colorControlNormal" android:title="Last one was not a shot" />
     <item android:id="@+id/menu_end" android:icon="@drawable/ic_stop" android:iconTint="?attr/colorControlNormal" android:title="End session / summary" />

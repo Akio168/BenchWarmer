@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -38,6 +39,7 @@ public class DribbleActivity extends AppCompatActivity {
     private DribbleOverlayView overlayView;
     private TextView statusText;
     private Button start30Button, start60Button;
+    private volatile DribbleRound.State lastState = DribbleRound.State.READY;      // set on the UI thread from every frame result
     private CameraSession cameraSession;
     private DribblePipeline pipeline;
     private final FpsCounter fpsCounter = new FpsCounter();            // analysis thread only
@@ -60,6 +62,7 @@ public class DribbleActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_dribble);
+        LaunchActivity.backGoesToStartScreen(this);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.dribbleRoot), (v, insets) -> {
             // Type masks are bit flags, so "|" combines them: keep clear of the bars AND of a notch / punch-hole.
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -79,6 +82,14 @@ public class DribbleActivity extends AppCompatActivity {
         start30Button.setOnClickListener(v -> pipeline.startRound(30));
         start60Button.setOnClickListener(v -> pipeline.startRound(60));
         findViewById(R.id.stopRound).setOnClickListener(v -> pipeline.stopRound());
+        // Home = the start screen. Not during a countdown or a running round: a stray tap must not end it.
+        findViewById(R.id.homeButton).setOnClickListener(v -> {
+            if (lastState == DribbleRound.State.COUNTDOWN || lastState == DribbleRound.State.RUNNING) {
+                Toast.makeText(this, "Stop the round first", Toast.LENGTH_SHORT).show();
+            } else {
+                LaunchActivity.openFrom(this);
+            }
+        });
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera();
@@ -105,6 +116,7 @@ public class DribbleActivity extends AppCompatActivity {
                 overlayView.setResult(result);
                 statusText.setText(result.hud);
                 // The start buttons only look pressable when a new round may begin (the pipeline ignores a Start otherwise).
+                lastState = result.state;
                 boolean canStart = result.state == DribbleRound.State.READY || result.state == DribbleRound.State.DONE;
                 start30Button.setEnabled(canStart);
                 start60Button.setEnabled(canStart);

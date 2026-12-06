@@ -45,6 +45,17 @@
         app:layout_constraintTop_toTopOf="parent" />
 
     <!-- The three buttons share the row width (0dp + weight 1), so the row fits a 360 dp portrait phone. -->
+    <Button
+        android:id="@+id/homeButton"
+        style="@style/SmallAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:text="Home"
+        app:icon="@drawable/ic_swap"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
