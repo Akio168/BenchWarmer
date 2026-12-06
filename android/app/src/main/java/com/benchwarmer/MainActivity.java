@@ -133,6 +133,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
+        LaunchActivity.backGoesToStartScreen(this);
 
         // Keep the text and buttons out from under the status bar / navigation bar.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
@@ -188,7 +189,8 @@ public class MainActivity extends AppCompatActivity {
             menu.setForceShowIcon(true);                         // PopupMenu hides item icons unless asked
             menu.setOnMenuItemClickListener(item -> {
                 int id = item.getItemId();
-                if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
+                if (id == R.id.menu_home) LaunchActivity.openFrom(this);       // back to the start screen: Shot tracker / Dribble trainer
+                else if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
                 else if (id == R.id.menu_notshot) pipeline.requestDiscardLastShot();
                 else if (id == R.id.menu_end) showSessionSummary();
                 else if (id == R.id.menu_map) showShotMap();

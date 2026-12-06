@@ -32,7 +32,8 @@ Since then: centre rule (ball lost near the rim counts as a make) and a second, 
 
 ## Using the app
 
-The app opens on a **start screen**: **Shot tracker** or **Dribble trainer**.
+The app opens on a **start screen** with a card for each mode: **Shot tracker** or **Dribble trainer**.
+To switch mode later: in the shot tracker use **☰ → Switch mode**, in the dribble trainer tap **Home** (top right; not while a round is running). Back also returns to the start screen.
 
 ### Shot tracker
 Put the phone on a tripod (landscape) so the rim and the shooter are in view. Top-right: makes / attempts, percentage, streak and the last shots.
