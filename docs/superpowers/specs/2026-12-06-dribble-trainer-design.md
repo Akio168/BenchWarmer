@@ -1,7 +1,7 @@
 # Dribble trainer, step 1: dribble counter (design)
 
-Date: 2026-12-06. Status: design approved by the developer in chat; spec awaiting review. Roadmap: Phase 5 of `CLAUDE.md`, started early at the developer's request
-(Phases 3 and 4 still need the 2026-12-07 court recording to be confirmed). **No code is written yet.**
+Date: 2026-12-06. Status: step 1 IMPLEMENTED on 2026-12-06 (plan `docs/superpowers/plans/2026-12-06-dribble-trainer-step1.md`, Tasks 1-7 built and reviewed; Task 8, the phone measurements and the developer's real dribble trials, is still pending). Roadmap: Phase 5 of `CLAUDE.md`, started early at the developer's request
+(Phases 3 and 4 still need the court recording to be confirmed). Second-ball rules added to DribbleCounter during review: see the class comment.
 
 ## Goal
 A second mode of the app: the phone stands in front of the player; the app counts dribbles in a timed round and shows whether the dribble is alive.
@@ -27,7 +27,7 @@ too slow and too hot).
   * Bounce = local maximum of the ball centre y: falling by at least 0.6 ball widths before it, rising by at least 0.3 ball widths after it (confirms it a few frames later);
     time of the bounce = time of the maximum; minimum 0.18 s between bounces; an extremum with a data gap longer than 0.5 s around it is ignored.
   * Live = time since the last bounce <= clamp(2.2 x median of the last 3 intervals, 0.5 s, 1.2 s); at the start of a round: 0.8 s.
-  * Rate = bounces in the last 3 s divided by min(3 s, time since the window's first bounce).
+  * Rate = (bounces - 1) / (time between the first and the last bounce) over the bounces of the last 3 s; 0 with fewer than two. (Amended 2026-12-06: the first formula, n / time since the first bounce, over-estimates, e.g. 3.75 instead of 2.5 per second for bounces 0.4 s apart.)
 * `dribble/DribbleRound` (plain Java). States READY -> COUNTDOWN (3 s) -> RUNNING (30 or 60 s) -> DONE. Counts only bounces during RUNNING. Final result: count, average per second.
 * `ml/DribblePipeline` (Android). Owns one `YoloDetector` (the v1 ball/rim file, same asset lookup as `VisionPipeline`; rim ignored), runs it on every front-camera frame,
   feeds `DribbleCounter`, returns a small immutable result for the UI. No shot session, no pose, no person detector.
