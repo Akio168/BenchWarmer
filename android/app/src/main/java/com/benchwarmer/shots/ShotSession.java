@@ -166,10 +166,22 @@ public final class ShotSession {
         if (e != null) {
             e = withModelOpinion(e);                              // the model sees the rules' ORIGINAL verdict
             e = centreRule(e, cameraIndex == CameraPosition.CENTER.ordinal(), shotCfg.lostBallNearRimIsMakeAtCentre);
+            e = modelRule(e, cameraIndex, shotCfg.modelDecidesOffCentre);
             stats.add(e);
             lastShot = e;
         }
         return e;
+    }
+
+    /**
+     * Sideline / behind camera: if the trained model disagrees with the rules, the model's verdict is used (see
+     * {@link ShotConfig#modelDecidesOffCentre}). Not for the centre camera or an unknown camera, and not without a model opinion.
+     */
+    static ShotEvent modelRule(ShotEvent e, int cameraIndex, boolean enabled) {
+        if (!enabled || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || Double.isNaN(e.modelMakeProbability)) return e;
+        boolean modelSaysMake = e.modelMakeProbability >= 0.5;
+        if (modelSaysMake == e.made) return e;
+        return new ShotEvent(modelSaysMake, e.attemptTime, e.resultTime, "model overruled the rules (" + e.reason + ")", e.modelMakeProbability);
     }
 
     /** The locked rim in LIVE picture coordinates, or null while no rim is locked (used to place a closer look at the ball). */
