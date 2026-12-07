@@ -13,18 +13,22 @@ public final class ShotConfig {
     /**
      * ...and only if the detector has seen this ball in at least this many frames of its track. 1 = OFF
      * (a ball seen in a single frame is enough, as before). 3 would ignore single-frame false balls above
-     * the rim. Off until it has been checked on real sessions.
+     * the rim. ON (2) since 2026-12-08: side session with 78 attempts, 11 were not shots (a fixed false ball above the rim, dribbling,
+     * grabbing the ball); this setting removes 7 of them and loses 1 real shot (a swish that appeared in one frame).
      */
-    public int minTrackHits = 1;
+    public int minTrackHits = 2;
 
     /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
-     * the rim" - count it as a MAKE instead of a miss. From half court the ball is tiny and the shooter hides it, and a swish
+     * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
+     * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong
+     * (36/50 right with it, 44/50 without). Kept as a switch because the 2026-12-05 session (no crop pass) favoured it.
+     * Original reasoning: From half court the ball is tiny and the shooter hides it, and a swish
      * simply vanishes in the net. Real session 2026-12-05 (centre, 101 labelled shots): these two verdicts were right 7 of
      * 32 times as "miss"; as "make" they would have been right 25 of 32. Does NOT apply to other camera positions
      * (side view: only 3 such shots, none a real make).
      */
-    public boolean lostBallNearRimIsMakeAtCentre = true;
+    public boolean lostBallNearRimIsMakeAtCentre = false;
 
     /**
      * Where the actual ring is inside the "rim" box, as a fraction of the box height from its top.

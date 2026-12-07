@@ -278,10 +278,15 @@ public class ShotDetectorTest {
     }
 
     @Test
-    public void byDefault_aSingleSightingAboveTheRimStartsAnAttempt() {
-        ShotDetector d = new ShotDetector();
+    public void byDefault_aSingleSightingAboveTheRimIsIgnored_butOneHitIsAllowedBySetting() {
+        ShotDetector d = new ShotDetector();                       // default minTrackHits = 2 since 2026-12-08
         d.update(1.0, seenAbove(1.0, 1), BallPathSim.RIM);
-        assertEquals(ShotDetector.Phase.IN_FLIGHT, d.phase());
+        assertEquals(ShotDetector.Phase.IDLE, d.phase());
+        ShotConfig one = new ShotConfig();
+        one.minTrackHits = 1;                                      // the old behaviour (a ball leaving the picture top and seen once)
+        ShotDetector d1 = new ShotDetector(one);
+        d1.update(1.0, seenAbove(1.0, 1), BallPathSim.RIM);
+        assertEquals(ShotDetector.Phase.IN_FLIGHT, d1.phase());
     }
 
     @Test

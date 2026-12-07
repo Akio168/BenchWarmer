@@ -36,8 +36,8 @@ public class CentreRuleTest {
     }
 
     @Test
-    public void defaultIsOn() {
-        assertTrue(new ShotConfig().lostBallNearRimIsMakeAtCentre);
+    public void defaultIsOff() {
+        assertFalse(new ShotConfig().lostBallNearRimIsMakeAtCentre);
         assertFalse(miss("timeout").made);
     }
 }
