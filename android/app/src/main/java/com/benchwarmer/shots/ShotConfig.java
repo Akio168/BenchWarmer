@@ -19,6 +19,12 @@ public final class ShotConfig {
     public int minTrackHits = 2;
 
     /**
+     * The same setting for the CENTRE camera: 1 (off). In the 2026-12-05 centre session the 2-frame check dropped 12 of 102 real shots
+     * (the ball is seen only a frame or two above the rim from half court) and removed just 2 false attempts.
+     */
+    public int minTrackHitsAtCentre = 1;
+
+    /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
      * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
      * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong

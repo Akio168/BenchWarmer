@@ -285,6 +285,7 @@ public final class ShotSession {
     /** Where the phone stands (the model uses it as an input). */
     public void setCameraPosition(CameraPosition position) {
         cameraIndex = position == null ? -1 : position.ordinal();
+        detector.setAtCentre(position == CameraPosition.CENTER);
     }
 
     /** Replaces (or, with null, switches off) the make/miss model. Mostly for tests and comparisons. */

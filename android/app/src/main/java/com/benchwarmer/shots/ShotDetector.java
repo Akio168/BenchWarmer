@@ -34,6 +34,7 @@ public final class ShotDetector {
     public enum Phase { IDLE, IN_FLIGHT, IN_RIM, COOLDOWN }
 
     private final ShotConfig cfg;
+    private boolean atCentre;                                      // camera at half court: see ShotConfig.minTrackHitsAtCentre
     private Phase phase = Phase.IDLE;
     private TrackPoint prev;              // previous tracked point (measured or predicted)
     private double attemptTime, inRimTime, cooldownStart;
@@ -44,6 +45,11 @@ public final class ShotDetector {
 
     public ShotDetector() {
         this(new ShotConfig());
+    }
+
+    /** Tells the detector where the camera stands (the centre view needs a different minimum of ball sightings). */
+    public void setAtCentre(boolean centre) {
+        this.atCentre = centre;
     }
 
     public ShotDetector(ShotConfig cfg) {
@@ -80,7 +86,7 @@ public final class ShotDetector {
         ShotEvent result = null;
         switch (phase) {
             case IDLE:
-                if (ball != null && ball.measured && ball.hits >= cfg.minTrackHits
+                if (ball != null && ball.measured && ball.hits >= (atCentre ? cfg.minTrackHitsAtCentre : cfg.minTrackHits)
                         && ball.y < rim.top - cfg.attemptAboveRim * rimW) {
                     phase = Phase.IN_FLIGHT;
                     attemptTime = t;
