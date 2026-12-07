@@ -47,7 +47,7 @@ A green MAKE! or red MISS banner shows each verdict; the yellow box is the locke
 
 ### Dribble trainer (step 1)
 Lean the phone about 2 m in front of you, screen towards you (front camera, mirrored). Tap **30 s** or **60 s**: 3-2-1 countdown, then the count, dribbles per second and a green / red LIVE light.
-Recordings go to the same folder as `dribble_*.csv`. Not yet measured on the phone (see `docs/superpowers/plans/2026-12-06-dribble-trainer-step1.md`, Task 8).
+Recordings go to the same folder as `dribble_*.csv`, with clean pictures (about 3 per second) in `dribble_*_frames/` for later labelling and detector training. Not yet measured on the phone (see `docs/superpowers/plans/2026-12-06-dribble-trainer-step1.md`, Task 8).
 
 ## How it works
 
