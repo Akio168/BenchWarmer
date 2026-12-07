@@ -4,8 +4,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.util.Log;
 
+import com.benchwarmer.camera.ClipSaver;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.dribble.DribbleCounter;
+import com.benchwarmer.dribble.FramePacer;
 import com.benchwarmer.dribble.DribbleRound;
 import com.benchwarmer.shots.DetectionLog;
 
@@ -32,7 +34,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class DribblePipeline {
 
     private static final String TAG = "DribblePipeline";
-    private static final float SCORE_THRESHOLD = 0.30f;      // a big, close ball: a little lower than the shot tracker's 0.35
+    private static final float SCORE_THRESHOLD = 0.30f;      // a big, close ball: a little lower than the shot tracker's 0.35 (what the COUNTER gets)
+    /** The detector runs at this lower threshold so the recording also holds weak detections (for studying / retraining); the counter ignores them. */
+    private static final float RECORD_THRESHOLD = 0.15f;
+    /** Clean pictures of the raw frame while a round is on, about 3 per second (for labelling dribble frames and retraining the detector). */
+    private static final boolean RECORD_FRAMES = true;
+    private static final double PICTURE_INTERVAL_SEC = 0.33;
     private static final float IOU_THRESHOLD = 0.5f;
 
     /** Immutable result for the screen. Ball position is in UPRIGHT, UNMIRRORED picture pixels. */
@@ -84,6 +91,8 @@ public final class DribblePipeline {
     private DetectionLog recorder;
     private boolean recorderFailed;
     private String recorderFile = "";
+    private ClipSaver clips;                                // clean pictures; null when off, failed or no round is recorded
+    private final FramePacer pacer = new FramePacer(PICTURE_INTERVAL_SEC);
 
     public DribblePipeline(Context context) {
         this.context = context.getApplicationContext();
@@ -173,7 +182,7 @@ public final class DribblePipeline {
         List<Detection> all = Collections.emptyList();
         if (detector != null) {
             try {
-                all = detector.detect(frame, rotation, ModelInfo.labelsForFileName(modelAsset), SCORE_THRESHOLD, IOU_THRESHOLD);
+                all = detector.detect(frame, rotation, ModelInfo.labelsForFileName(modelAsset), RECORD_THRESHOLD, IOU_THRESHOLD);
                 inferMs.add(detector.getLastInferenceMs());
             } catch (Exception e) {
                 Log.e(TAG, "Detector failed, turning it off", e);
@@ -181,7 +190,10 @@ public final class DribblePipeline {
                 detector.close();
                 detector = null;
             }
-            for (Detection d : all) if ("ball".equals(d.label) || "sports ball".equals(d.label)) balls.add(d);
+            // Only confident balls reach the counter (so counting is exactly as before); everything >= RECORD_THRESHOLD is recorded.
+            for (Detection d : all) {
+                if (d.score >= SCORE_THRESHOLD && ("ball".equals(d.label) || "sports ball".equals(d.label))) balls.add(d);
+            }
         }
 
         double bounceTime = counter.update(t, balls);
@@ -193,7 +205,11 @@ public final class DribblePipeline {
         }
         if (recorder != null) {
             final List<Detection> toRecord = all;
+            final int index = recorder.frames();            // this frame's number in the CSV (read BEFORE writing it)
             record(() -> recorder.frame(t, toRecord, false));
+            DribbleRound.State now = round.state();
+            boolean roundOn = now == DribbleRound.State.COUNTDOWN || now == DribbleRound.State.RUNNING;
+            if (clips != null && pacer.due(t, roundOn)) clips.saveBackground(frame, rotation, index);
         }
         // Close the recording one frame AFTER the round ended, so a bounce confirmed a frame late (the round still counts it)
         // is written too and a PC replay matches the app.
@@ -213,7 +229,7 @@ public final class DribblePipeline {
             bs = (shown.width() + shown.height()) / 2.0;
         }
         String hud = String.format(Locale.US, "%.0f FPS - %s%s", fps, detector == null ? (detectorStatus.isEmpty() ? "loading" : detectorStatus)
-                : (String.format(Locale.US, "ball model %.0f ms", inferMs.get())), recorderFile.isEmpty() ? "" : " - REC " + recorderFile);
+                : (String.format(Locale.US, "ball model %.0f ms", inferMs.get())), recorderFile.isEmpty() ? "" : " - REC " + recorderFile + (clips == null ? "" : " (" + clips.savedCount() + " pics)"));
         return new FrameResult(uw, uh, bx, by, bs, round.count(), counter.isLive(t), counter.ratePerSecond(t), round.state(),
                 round.secondsLeft(t), round.averagePerSecond(), hud);
     }
@@ -243,6 +259,13 @@ public final class DribblePipeline {
             recorderFile = "dribble_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv";
             recorder = new DetectionLog(new BufferedWriter(new FileWriter(new File(dir, recorderFile))), w, h,
                     modelAsset == null ? "none" : modelAsset, "front");
+            if (RECORD_FRAMES) {
+                try {
+                    clips = new ClipSaver(new File(dir, recorderFile.replace(".csv", "_frames")), w, h);
+                } catch (IOException e) {
+                    Log.e(TAG, "Clean pictures are off (the detections are still recorded)", e);
+                }
+            }
         } catch (IOException e) {
             Log.e(TAG, "Could not start the recording", e);
             recorder = null;
@@ -251,6 +274,10 @@ public final class DribblePipeline {
     }
 
     private void closeRecorder() {
+        if (clips != null) {
+            clips.close();                                  // finishes the pictures still being written
+            clips = null;
+        }
         if (recorder == null) return;
         try {
             recorder.close();

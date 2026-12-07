@@ -45,7 +45,7 @@ public class DribbleReplayReportTest {
                         if (p[2].equals("-1")) {
                             times.add(Double.parseDouble(p[1]));
                             frames.add(new ArrayList<>());
-                        } else if (p[2].equals("0") && !frames.isEmpty()) {
+                        } else if (p[2].equals("0") && !frames.isEmpty() && Float.parseFloat(p[3]) >= 0.30f) {   // the app's counter only gets >= 0.30; newer files also hold weaker detections
                             frames.get(frames.size() - 1).add(new Detection(0, "ball", Float.parseFloat(p[3]), Float.parseFloat(p[4]),
                                     Float.parseFloat(p[5]), Float.parseFloat(p[6]), Float.parseFloat(p[7])));
                         }

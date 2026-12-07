@@ -133,6 +133,19 @@ public final class ClipSaver implements Closeable {
         }
     }
 
+    /**
+     * Saves this frame as f000123_bg.jpg right away, without asking the shot planner (the dribble recorder paces the frames itself,
+     * see dribble/FramePacer). Dropped, like any frame, when no pooled Bitmap is free.
+     */
+    public void saveBackground(Bitmap frame, int rotation, int frameIndex) {
+        Bitmap copy = copyOf(frame, rotation);
+        if (copy == null) {
+            dropped.incrementAndGet();
+            return;
+        }
+        write(new Entry(copy, frameIndex), "bg");
+    }
+
     /** A pooled Bitmap holding an upright copy of {@code frame}, or null if none is free. */
     private Bitmap copyOf(Bitmap frame, int rotation) {
         Bitmap b = free.poll();
