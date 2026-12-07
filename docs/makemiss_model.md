@@ -56,3 +56,33 @@ Then retrain with real shots added (the same script; real rows need the same col
 ## Files
 `shots/ShotFeatures`, `shots/MakeMissModel`, `shots/MakeMissModelData` (generated), `ShotSession.withModelOpinion`,
 `ml/scripts/train_makemiss.py`, tests `ShotFeaturesTest`, `MakeMissModelTest`, `FeatureExportTest`, `MakeMissEvalReportTest`.
+
+## 2026-12-08: first test on REAL labelled shots (decision: keep the sim-trained shadow model)
+Data: 265 real labelled shots (MAKE/MISS only), replayed with today's default rules (`minTrackHits` 2, centre rule off) and an explicit
+camera placement (the recordings' camera tags are unreliable: the 12-05 side file says `center`, the 12-07 side file says `behind`):
+side 125 (12-05: 59, 12-07: 66), centre 140 (12-05: 90, 12-07: 50); 50 % makes. Table `ml/data/features_real.csv` from
+`RealFeatureExportTest` (git-ignored), trained and judged by `ml/scripts/train_makemiss_real.py`. Models: 60 trees, depth 3, lr 0.1
+(fixed beforehand, nothing tuned on the held-out data); "sim+real" = all simulated shots + the real shots of the other sessions, real weighted 5x.
+Every number below comes from a model that never saw the shot's session (n right / n).
+
+Train on one day, test on the other day of the same view:
+
+| held-out | rules | sim model (in the app) | real only | sim + real |
+|---|---|---|---|---|
+| side, test 12-05 (train 12-07) | 52/59 | 55/59 | 44/59 | 57/59 |
+| side, test 12-07 (train 12-05) | 55/66 | 57/66 | 56/66 | 57/66 |
+| **all side** | 107/125 (85.6 %) | 112/125 (89.6 %) | 100/125 (80.0 %) | 114/125 (91.2 %) |
+| centre, test 12-05 (train 12-07) | 64/90 | 57/90 | 44/90 | 54/90 |
+| centre, test 12-07 (train 12-05) | 44/50 | 44/50 | 22/50 | 43/50 |
+| **all centre** | 108/140 (77.1 %) | 101/140 (72.1 %) | 66/140 (47.1 %) | 97/140 (69.3 %) |
+
+Leave-one-session-out (train on the other real sessions of both views): all side 107 / 112 / 99 / 112 and all centre 108 / 101 / 99 / 105
+(rules / sim / real / sim+real) of 125 and 140; overall 215 / 213 / 198 / 217 of 265.
+
+What this says:
+* A model trained on real shots ONLY is worse than the rules (centre 12-07 from 12-05: 22/50, i.e. below chance): 125-140 shots from two days are too few for 46 features, and the two days differ (rim position, crop pass, lighting).
+* Sim + real is about the same as the sim model: +2 shots at the side (114 vs 112 of 125), −4 at the centre (97 vs 101 of 140). Differences of 2-4 shots are noise at this size.
+* The sim model beats the rules at the side (112 vs 107) but not at the centre (101 vs 108). **No model beats the rules AND the sim model in BOTH views, so nothing is replaced**: the sim-trained model stays the shadow model, the rules stay the live verdict, `MakeMissModelData.java` is unchanged.
+* The centre numbers for the rules are with the centre rule OFF (today's default); with it on they were 36/50 on 12-07.
+* Not verified: why the real-only model fails across days (not investigated); more data per placement and a second day at the same set-up are the cheap way to find out.
+* Side effect found while exporting: with `minTrackHits` = 2 the replay of the 12-05 centre session keeps only 90 of 102 real shots (12 real shots never counted; the ball is tiny at half court and often seen in a single frame above the rim), against 2 false attempts removed there; on the 12-07 side session it removes 7 false attempts for 1 real shot. See `RealLabelsReportTest`. Suggested: apply `minTrackHits` 2 only when the camera is not `center` (not changed here).
