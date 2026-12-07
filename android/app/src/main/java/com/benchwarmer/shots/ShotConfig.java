@@ -25,6 +25,14 @@ public final class ShotConfig {
     public int minTrackHitsAtCentre = 1;
 
     /**
+     * Sideline / behind cameras: when the trained make/miss model and the rules disagree, the model's verdict counts (p >= 0.5 = make).
+     * On the 125 real side shots (both days) the two disagreed 7 times and the model was right 6 (rules 1): 112/125 vs 107/125 right.
+     * NOT used at the centre camera: there the rules won the disagreements 19 to 13. The model was trained on simulation only and
+     * never saw these shots, but the choice of this strategy was made after looking at them (small sample): re-check on new sessions.
+     */
+    public boolean modelDecidesOffCentre = true;
+
+    /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
      * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
      * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong
