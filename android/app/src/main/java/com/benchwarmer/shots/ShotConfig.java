@@ -33,6 +33,24 @@ public final class ShotConfig {
     public boolean modelDecidesOffCentre = true;
 
     /**
+     * Guard for {@link #modelDecidesOffCentre}: the model may only turn the rules' MISS into a MAKE if the ball was measured within this many
+     * rim widths of the ring centre while at ring height (feature min_radial; 10 = never seen there). 0 = guard off.
+     * Evidence (2026-12-13, three labelled sideline sessions, 14 model overrules): of the 7 overrules miss -> make, the 3 real makes had
+     * min_radial 0.03 / 1.79 / 0.02 and the 4 attempts that were NOT shots (dribbling, grabbing the ball) all had min_radial 10, so the model
+     * had inflated the score with 4 fake makes. Make -> miss overrules (7: 6 right) are not restricted.
+     */
+    public double modelMakeMaxRadial = 2.5;
+
+    /**
+     * Rim bounce-outs: at the sideline / behind camera a verdict MAKE whose ball path reversed its vertical direction at least this many times
+     * near the rim (feature n_bounces: rattling on the rim) is changed to MISS. 0 = off. Evidence (2026-12-13; 119 rules-MAKE real shots in
+     * three sideline sessions, 16 of them really misses): >= 2 reversals flagged 12 shots, 9 fake makes and 3 real makes (>= 3 reversals: 3 and
+     * 0). The 2D picture cannot see a ball that hits the front rim and falls out the other side, so this is a statistical signal, not a
+     * proof: it costs about 3 real makes per 9 fake makes removed.
+     */
+    public int rimRattleBounces = 2;
+
+    /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
      * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
      * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong

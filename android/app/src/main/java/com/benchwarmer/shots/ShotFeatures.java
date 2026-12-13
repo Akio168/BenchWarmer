@@ -51,6 +51,13 @@ public final class ShotFeatures {
 
     public static final int COUNT = NAMES.length;
 
+    /** The value of one named feature in a feature array made by {@link #compute}, or NaN if there is no array. */
+    public static double value(double[] features, String name) {
+        if (features == null) return Double.NaN;
+        for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return features[i];
+        throw new IllegalArgumentException("no feature named " + name);
+    }
+
     /**
      * @param window  the ball track points of this attempt (steady coordinates), oldest first; may include predicted points
      * @param rim     the rim box in the same coordinates
