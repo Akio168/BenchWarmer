@@ -51,6 +51,35 @@ public final class ShotConfig {
     public int rimRattleBounces = 2;
 
     /**
+     * Real-throw check (ThrowCheck) at the sideline / behind camera: an attempt that is not a throw is dropped (not counted, logged as
+     * "#dropped" in the recording). On/off here; the thresholds follow. Evidence (2026-12-13, three labelled sideline sessions, 191 matched
+     * attempts: 91 makes, 85 misses, 15 NOT shots): see throwStaticV / throwMinPointsForMiss. Centre camera: never applied.
+     */
+    public boolean throwCheck = true;
+
+    /** Fewest measured ball points (and seconds) before a track counts as judgeable (below that the attempt is always kept). */
+    public int throwMinPoints = 4;
+    public double throwMinSpan = 0.3;
+
+    /**
+     * "The ball did not move": judgeable track whose vertical range is below throwStaticV rim widths AND horizontal range below throwStaticU.
+     * Evidence: 5 of the 15 non-shots (held ball / a fixed false detection at the ring) had vertical range 0.02-0.03 and horizontal 0.00-0.09;
+     * every moving real throw had vertical range >= 0.24 (91 makes + 85 misses: the next-smallest are 0.07 and 0.24). Two real MISSES
+     * (12-05 side) also had a static track (0.03 / 0.07): a fixed false ball was followed while the real flight was not tracked, so those
+     * two verdicts were right only by luck. Cost: those 2 of 176 real shots; gain: 5 of 15 non-shots. Thresholds sit in the gap.
+     */
+    public double throwStaticV = 0.12;
+    public double throwStaticU = 0.15;
+
+    /**
+     * A verdict MISS (by the rules, before the model) with fewer measured ball points than this in the attempt window is not a throw.
+     * Evidence: all 78 real misses that the rules called MISS had at least 5 measured points (median 13, 10th percentile 9); 6 of the 15
+     * non-shots had fewer than 4 (they were MISS: timeout / came down); the threshold 4 sits in the gap (non-shots 1,2,3,3,3,3 | 4,4 | real
+     * misses 5 and more). Makes are never dropped by this (5 real swishes had fewer than 4 points). 0 = off.
+     */
+    public int throwMinPointsForMiss = 4;
+
+    /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
      * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
      * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong

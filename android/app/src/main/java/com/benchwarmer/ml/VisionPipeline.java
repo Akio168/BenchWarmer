@@ -535,13 +535,14 @@ public final class VisionPipeline implements AutoCloseable {
         String userEdit = applyPendingEdit();
         double t = timestampMs / 1000.0;
         ShotEvent shot = shotSession.update(t, detections, cameraMoving);
+        ShotEvent dropped = shotSession.takeDropped();        // an attempt the throw check rejected (only goes into the recording)
         if (shot != null) {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
         ShotSession.Snapshot snapshot = shotSession.snapshot();
         if (personsActive) trackShooter(t, detections, snapshot);
         if (shot != null) addShotSpot(shot, uprightW, uprightH);
-        record(frame, rotation, t, detections, cameraMoving, shot,
+        record(frame, rotation, t, detections, cameraMoving, shot, dropped,
                 snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
         String snapshotPath = null;
         double snapOffX = 0, snapOffY = 0;
@@ -909,7 +910,7 @@ public final class VisionPipeline implements AutoCloseable {
      * @param shotActive true while the shot detector follows an attempt (the pictures around it are kept)
      */
     private void record(Bitmap frame, int rotation, double t, List<Detection> detections, boolean cameraMoving,
-                        ShotEvent shot, boolean shotActive, int frameW, int frameH) {
+                        ShotEvent shot, ShotEvent dropped, boolean shotActive, int frameW, int frameH) {
         if (!RECORD_SESSIONS || recorderFailed) return;
         try {
             if (recorder == null) {
@@ -948,6 +949,7 @@ public final class VisionPipeline implements AutoCloseable {
             int index = recorder.frames();          // this frame's number in the CSV (read BEFORE writing it)
             recorder.frame(t, detections, cameraMoving);
             if (shot != null) recorder.shot(shot);
+            if (dropped != null) recorder.dropped(dropped.attemptTime, "not a throw");
             if (clips != null) clips.onFrame(frame, rotation, index, t, shotActive);
         } catch (IOException e) {
             Log.e(TAG, "Session recording failed, turning it off", e);
