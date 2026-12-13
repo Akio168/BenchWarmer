@@ -31,6 +31,12 @@ All commands run from the repo root (`C:\Users\linsh\projects\BenchWarmer`); Pyt
 then `python -I ml/scripts/train_makemiss_real.py` judges models ONLY on whole held-out sessions / days (leave-one-session-out and train-one-day-test-the-other; never a random split).
 A model replaces the current one only if it beats the rules AND the current model on held-out sessions in the view where it will be used; the app keeps using the rules + sim-trained model until then (see `docs/makemiss_model.md`).
 
+## The shadow make/miss model (added 2026-12-14)
+The app computes a SECOND make/miss probability with a model trained on all real shots registered up to 2026-12-13 (`MakeMissModelRealData`) and writes it on every `#shot` line as `,model2=0.873`
+(after `,model=` of the sim-trained one). It never changes a verdict. The scoreboard column `real*` shows it alone (>= 0.5): on the old sessions it is IN-SAMPLE (meaningless); **on the next session you ingest it is the true test**
+(real* vs app vs rules vs sim on shots it has never seen). Adopt it only if it beats the app there and the held-out tables in `docs/makemiss_model.md` do not contradict it (centre: it must not be worse than the rules).
+After ingesting a new session, retrain with the commands below; the new model replaces `MakeMissModelRealData.java` (`train_makemiss_real.py --out ...`).
+
 ## Column meanings of the scoreboard
 `events` attempts the app counted; `real` labelled MAKE/MISS shots; `found` real shots the app counted as an attempt; `lost` real shots it never counted; `notshot` "not a shot" attempts still counted (`nsMk` of them counted as a make);
 `app` / `rules` / `sim` = verdicts right of the found real shots (current app, rules alone with model overrule and rim-rattle off, sim-trained model alone; a shot a variant does not find counts as wrong);

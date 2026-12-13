@@ -75,6 +75,17 @@ public class DetectionLogTest {
     }
 
     @Test
+    public void shotLine_carriesBothModelProbabilities_oldFormatUnchanged() throws IOException {
+        StringWriter sw = new StringWriter();
+        DetectionLog log = new DetectionLog(sw, 640, 480, "m.tflite", CameraPosition.SIDELINE.tag());
+        log.shot(new ShotEvent(true, 1.0, 2.0, "r", 0.1, 0.3));
+        log.shot(new ShotEvent(false, 3.0, 4.0, "r", 0.2));
+        String[] lines = sw.toString().split("\n");
+        assertEquals("#shot,1.000,2.000,MAKE,r,model=0.100,model2=0.300", lines[2]);
+        assertEquals("#shot,3.000,4.000,MISS,r,model=0.200", lines[3]);
+    }
+
+    @Test
     public void cameraPosition_cyclesAndParses() {
         assertEquals(CameraPosition.SIDELINE, CameraPosition.BEHIND.next());
         assertEquals(CameraPosition.CENTER, CameraPosition.SIDELINE.next());
