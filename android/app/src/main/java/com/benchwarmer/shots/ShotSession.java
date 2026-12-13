@@ -80,6 +80,9 @@ public final class ShotSession {
     private MakeMissModel model = MakeMissModel.loadDefault();      // null = no trained model yet
     private int cameraIndex = -1;                                   // CameraPosition.ordinal(), -1 = unknown
     private double[] lastFeatures;                                  // features of the most recent shot
+    private List<TrackPoint> lastWindow = new ArrayList<>();        // the track points of the most recent attempt (for the throw check and diagnostics)
+    private ShotEvent dropped;                                    // the attempt dropped as "not a throw" in the latest update (taken by takeDropped())
+    private Detection lastRim;                                      // the rim box those points were measured against
     private BallTracker ballTracker;                                // swapped by setFrameWidth()
     private final ShotDetector detector;
     private final ShotStats stats = new ShotStats();
@@ -165,6 +168,10 @@ public final class ShotSession {
         ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
         if (e != null) {
             e = withModelOpinion(e);                              // the model sees the rules' ORIGINAL verdict
+            if (notAThrow(e)) {
+                dropped = e;                                      // not counted, not shown; the pipeline logs it ("#dropped")
+                return null;
+            }
             e = centreRule(e, cameraIndex == CameraPosition.CENTER.ordinal(), shotCfg.lostBallNearRimIsMakeAtCentre);
             e = modelRule(e, cameraIndex, shotCfg.modelDecidesOffCentre, ShotFeatures.value(lastFeatures, "min_radial"), shotCfg.modelMakeMaxRadial);
             e = rattleRule(e, cameraIndex, shotCfg.rimRattleBounces, ShotFeatures.value(lastFeatures, "n_bounces"));
@@ -172,6 +179,24 @@ public final class ShotSession {
             lastShot = e;
         }
         return e;
+    }
+
+    /**
+     * Sideline / behind camera only: is this finished attempt not a throw at all (the ball never moved, or a MISS with hardly any ball seen)?
+     * See {@link ThrowCheck} and the evidence in {@link ShotConfig#throwCheck}. Not for the centre or an unknown camera.
+     */
+    private boolean notAThrow(ShotEvent e) {
+        if (!shotCfg.throwCheck || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || lastRim == null) return false;
+        ThrowCheck.Fit fit = ThrowCheck.fit(lastWindow, lastRim, shotCfg.rimLineFraction);
+        return ThrowCheck.judge(fit, e.made, shotCfg.throwMinPoints, shotCfg.throwMinSpan, shotCfg.throwStaticV, shotCfg.throwStaticU,
+                shotCfg.throwMinPointsForMiss) == ThrowCheck.Verdict.NOT_A_THROW;
+    }
+
+    /** The attempt dropped as "not a throw" by the latest update(), or null; reading it clears it. */
+    public ShotEvent takeDropped() {
+        ShotEvent d = dropped;
+        dropped = null;
+        return d;
     }
 
     /**
@@ -283,12 +308,16 @@ public final class ShotSession {
      */
     private ShotEvent withModelOpinion(ShotEvent e) {
         lastFeatures = null;
+        lastWindow = new ArrayList<>();
+        lastRim = null;
         Detection rim = rimTracker.isLocked() ? rimTracker.referenceRim() : null;
         if (rim == null) return e;
         List<TrackPoint> window = new ArrayList<>();
         for (TrackPoint p : history) {
             if (p.t >= e.attemptTime - 0.4 && p.t <= e.resultTime + 1e-6) window.add(p);
         }
+        lastWindow = window;
+        lastRim = rim;
         lastFeatures = ShotFeatures.compute(window, rim, shotCfg.rimLineFraction, e, cameraIndex);
         return model == null ? e : e.withModelProbability(model.predict(lastFeatures));
     }
@@ -300,6 +329,15 @@ public final class ShotSession {
 
     public double cameraOffsetY() {
         return rimTracker.offsetY();
+    }
+
+    /** The track points (steady coordinates) of the most recent attempt, and the rim box they belong to (null if none). For analysis. */
+    List<TrackPoint> lastWindow() {
+        return lastWindow;
+    }
+
+    Detection lastRim() {
+        return lastRim;
     }
 
     /** The features of the most recent shot (for exporting training data), or null. */

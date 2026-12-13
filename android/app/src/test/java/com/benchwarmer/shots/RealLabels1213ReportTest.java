@@ -196,7 +196,10 @@ public class RealLabels1213ReportTest {
         ShotConfig fix1 = new ShotConfig();
         fix1.rimRattleBounces = 0;
         out.append(run(fix1, "fix 1 only: model make-overrule needs the ball near the ring"));
-        out.append(run(new ShotConfig(), "fix 1 + fix 2 (current defaults): + rim-rattle make -> miss"));
+        ShotConfig noThrow = new ShotConfig();
+        noThrow.throwCheck = false;
+        out.append(run(noThrow, "fix 1 + fix 2: + rim-rattle make -> miss (throw check OFF)"));
+        out.append(run(new ShotConfig(), "fix 1 + 2 + 3 (current defaults): + real-throw check"));
         ShotConfig fix2 = new ShotConfig();
         fix2.modelMakeMaxRadial = 0;
         out.append(run(fix2, "fix 2 only"));

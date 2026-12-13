@@ -79,6 +79,11 @@ public final class DetectionLog implements Closeable {
                 Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)));
     }
 
+    /** Records an attempt the app dropped as "not a throw" (not counted, not shown): so the decision can be audited against the recording. */
+    public void dropped(double attemptTime, String why) throws IOException {
+        out.write(String.format(Locale.US, "#dropped,%.3f,%s\n", attemptTime, why.replaceAll("[\r\n,]+", " ")));
+    }
+
     /** Records the user's note for this recording (one line; line breaks become spaces). */
     public void note(String text) throws IOException {
         String oneLine = text.replaceAll("[\r\n]+", " ");
