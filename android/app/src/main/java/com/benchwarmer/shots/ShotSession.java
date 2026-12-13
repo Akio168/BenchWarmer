@@ -166,7 +166,8 @@ public final class ShotSession {
         if (e != null) {
             e = withModelOpinion(e);                              // the model sees the rules' ORIGINAL verdict
             e = centreRule(e, cameraIndex == CameraPosition.CENTER.ordinal(), shotCfg.lostBallNearRimIsMakeAtCentre);
-            e = modelRule(e, cameraIndex, shotCfg.modelDecidesOffCentre);
+            e = modelRule(e, cameraIndex, shotCfg.modelDecidesOffCentre, ShotFeatures.value(lastFeatures, "min_radial"), shotCfg.modelMakeMaxRadial);
+            e = rattleRule(e, cameraIndex, shotCfg.rimRattleBounces, ShotFeatures.value(lastFeatures, "n_bounces"));
             stats.add(e);
             lastShot = e;
         }
@@ -176,12 +177,24 @@ public final class ShotSession {
     /**
      * Sideline / behind camera: if the trained model disagrees with the rules, the model's verdict is used (see
      * {@link ShotConfig#modelDecidesOffCentre}). Not for the centre camera or an unknown camera, and not without a model opinion.
+     * Guard (see {@link ShotConfig#modelMakeMaxRadial}): MISS -> MAKE only if the ball was seen near the ring (minRadial <= maxRadialForMake;
+     * a NaN radius, i.e. no features, does not pass); 0 switches the guard off.
      */
-    static ShotEvent modelRule(ShotEvent e, int cameraIndex, boolean enabled) {
+    static ShotEvent modelRule(ShotEvent e, int cameraIndex, boolean enabled, double minRadial, double maxRadialForMake) {
         if (!enabled || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || Double.isNaN(e.modelMakeProbability)) return e;
         boolean modelSaysMake = e.modelMakeProbability >= 0.5;
         if (modelSaysMake == e.made) return e;
+        if (modelSaysMake && maxRadialForMake > 0 && !(minRadial <= maxRadialForMake)) return e;      // no sign that the ball reached the ring
         return new ShotEvent(modelSaysMake, e.attemptTime, e.resultTime, "model overruled the rules (" + e.reason + ")", e.modelMakeProbability);
+    }
+
+    /**
+     * Sideline / behind camera: a MAKE whose ball path reversed direction at least minBounces times near the rim rattled out
+     * ({@link ShotConfig#rimRattleBounces}) and is counted as a MISS. Applied last, after the model: the model cannot see these.
+     */
+    static ShotEvent rattleRule(ShotEvent e, int cameraIndex, int minBounces, double bounces) {
+        if (minBounces <= 0 || !e.made || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || !(bounces >= minBounces)) return e;
+        return new ShotEvent(false, e.attemptTime, e.resultTime, "rattled on the rim, bounced out (" + e.reason + ")", e.modelMakeProbability);
     }
 
     /** The locked rim in LIVE picture coordinates, or null while no rim is locked (used to place a closer look at the ball). */
