@@ -14,7 +14,7 @@ import java.util.Locale;
 /**
  * Writes the REAL training table for the make/miss model: every labelled session in docs/sessions_registry.csv is replayed through ShotSession
  * with the current default rules and the registry's camera placement (the camera tag in some recordings is wrong); each replayed attempt
- * that matches a real label (MAKE / MISS) becomes one row of {@link ShotFeatures} plus the true result and the sim-trained model's probability.
+ * that matches a real label (MAKE / MISS) becomes one row of {@link ShotFeatures} plus the true result, the sim-trained model's probability and the app's final (live) verdict `app_made`.
  * Output: ml/data/features_real.csv (git-ignored), read by ml/scripts/train_makemiss_real.py. Skipped when the git-ignored recordings are missing.
  */
 public class RealFeatureExportTest {
@@ -27,7 +27,7 @@ public class RealFeatureExportTest {
         new File(SessionRegistry.ROOT, "ml/data").mkdirs();
         StringBuilder summary = new StringBuilder();
         try (PrintWriter w = new PrintWriter(new File(SessionRegistry.ROOT, "ml/data/features_real.csv"))) {
-            StringBuilder head = new StringBuilder("session,view,day,truth,sim_p");
+            StringBuilder head = new StringBuilder("session,view,day,truth,sim_p,app_made");
             for (String n : ShotFeatures.NAMES) head.append(',').append(n);
             w.println(head);
             for (SessionRegistry.Entry s : sessions) {
@@ -45,8 +45,8 @@ public class RealFeatureExportTest {
                         notShot++;
                         continue;
                     }
-                    StringBuilder line = new StringBuilder(String.format(Locale.US, "%s,%s,%s,%d,%.5f", s.session, s.view, s.day(),
-                            best.answer.equals("MAKE") ? 1 : 0, e.modelMakeProbability));
+                    StringBuilder line = new StringBuilder(String.format(Locale.US, "%s,%s,%s,%d,%.5f,%d", s.session, s.view, s.day(),
+                            best.answer.equals("MAKE") ? 1 : 0, e.modelMakeProbability, e.made ? 1 : 0));
                     for (double v : res.features.get(k)) line.append(',').append(String.format(Locale.US, "%.6f", v));
                     w.println(line);
                     rows++;

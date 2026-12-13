@@ -78,6 +78,7 @@ public final class ShotSession {
     private final Deque<TrackPoint> history = new ArrayDeque<>();
     private static final double HISTORY_SECONDS = 8.0;
     private MakeMissModel model = MakeMissModel.loadDefault();      // null = no trained model yet
+    private MakeMissModel realModel = MakeMissModel.loadReal();     // SHADOW model trained on real shots (never changes a verdict); null = none
     private int cameraIndex = -1;                                   // CameraPosition.ordinal(), -1 = unknown
     private double[] lastFeatures;                                  // features of the most recent shot
     private List<TrackPoint> lastWindow = new ArrayList<>();        // the track points of the most recent attempt (for the throw check and diagnostics)
@@ -210,7 +211,7 @@ public final class ShotSession {
         boolean modelSaysMake = e.modelMakeProbability >= 0.5;
         if (modelSaysMake == e.made) return e;
         if (modelSaysMake && maxRadialForMake > 0 && !(minRadial <= maxRadialForMake)) return e;      // no sign that the ball reached the ring
-        return new ShotEvent(modelSaysMake, e.attemptTime, e.resultTime, "model overruled the rules (" + e.reason + ")", e.modelMakeProbability);
+        return e.withVerdict(modelSaysMake, "model overruled the rules (" + e.reason + ")");
     }
 
     /**
@@ -219,7 +220,7 @@ public final class ShotSession {
      */
     static ShotEvent rattleRule(ShotEvent e, int cameraIndex, int minBounces, double bounces) {
         if (minBounces <= 0 || !e.made || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || !(bounces >= minBounces)) return e;
-        return new ShotEvent(false, e.attemptTime, e.resultTime, "rattled on the rim, bounced out (" + e.reason + ")", e.modelMakeProbability);
+        return e.withVerdict(false, "rattled on the rim, bounced out (" + e.reason + ")");
     }
 
     /** The locked rim in LIVE picture coordinates, or null while no rim is locked (used to place a closer look at the ball). */
@@ -275,7 +276,7 @@ public final class ShotSession {
         if (lastShot == null) return null;
         ShotEvent old = lastShot;
         stats.undo(old);
-        lastShot = new ShotEvent(!old.made, old.attemptTime, old.resultTime, "corrected by user", old.modelMakeProbability);
+        lastShot = old.withVerdict(!old.made, "corrected by user");
         stats.add(lastShot);
         return lastShot;
     }
@@ -298,8 +299,7 @@ public final class ShotSession {
     static ShotEvent centreRule(ShotEvent e, boolean centre, boolean enabled) {
         if (!enabled || !centre || e.made) return e;
         if (!"timeout".equals(e.reason) && !"decided after waiting at the rim".equals(e.reason)) return e;
-        return new ShotEvent(true, e.attemptTime, e.resultTime, "ball lost near the rim (centre view: counted as make)",
-                e.modelMakeProbability);
+        return e.withVerdict(true, "ball lost near the rim (centre view: counted as make)");
     }
 
     /**
@@ -319,6 +319,7 @@ public final class ShotSession {
         lastWindow = window;
         lastRim = rim;
         lastFeatures = ShotFeatures.compute(window, rim, shotCfg.rimLineFraction, e, cameraIndex);
+        if (realModel != null && realModel.featureCount() == lastFeatures.length) e = e.withRealModelProbability(realModel.predict(lastFeatures));
         return model == null ? e : e.withModelProbability(model.predict(lastFeatures));
     }
 
@@ -352,6 +353,11 @@ public final class ShotSession {
     }
 
     /** Replaces (or, with null, switches off) the make/miss model. Mostly for tests and comparisons. */
+    /** Replaces (or, with null, switches off) the SHADOW model trained on real shots. Mostly for tests. */
+    public void setRealModel(MakeMissModel m) {
+        realModel = m;
+    }
+
     public void setModel(MakeMissModel m) {
         model = m;
     }

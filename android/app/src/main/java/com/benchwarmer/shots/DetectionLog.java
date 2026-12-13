@@ -76,7 +76,8 @@ public final class DetectionLog implements Closeable {
     public void shot(ShotEvent e) throws IOException {
         out.write(String.format(Locale.US, "#shot,%.3f,%.3f,%s,%s%s\n",
                 e.attemptTime, e.resultTime, e.made ? "MAKE" : "MISS", e.reason,
-                Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)));
+                Double.isNaN(e.modelMakeProbability) ? "" : String.format(Locale.US, ",model=%.3f", e.modelMakeProbability)
+                        + (Double.isNaN(e.modelRealProbability) ? "" : String.format(Locale.US, ",model2=%.3f", e.modelRealProbability))));
     }
 
     /** Records an attempt the app dropped as "not a throw" (not counted, not shown): so the decision can be audited against the recording. */

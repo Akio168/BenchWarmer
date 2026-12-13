@@ -86,3 +86,51 @@ What this says:
 * The centre numbers for the rules are with the centre rule OFF (today's default); with it on they were 36/50 on 12-07.
 * Not verified: why the real-only model fails across days (not investigated); more data per placement and a second day at the same set-up are the cheap way to find out.
 * Side effect found while exporting: with `minTrackHits` = 2 the replay of the 12-05 centre session keeps only 90 of 102 real shots (12 real shots never counted; the ball is tiny at half court and often seen in a single frame above the rim), against 2 false attempts removed there; on the 12-07 side session it removes 7 false attempts for 1 real shot. See `RealLabelsReportTest`. Suggested: apply `minTrackHits` 2 only when the camera is not `center` (not changed here).
+
+## 2026-12-14: retrained on ALL 325 real shots, deployed as a SHADOW model (the live verdict is unchanged)
+Data: 325 real MAKE/MISS shots from 8 registered sessions (`docs/sessions_registry.csv`): side 174 (12-05: 57, 12-07: 66, 12-13: 51), centre 151 (12-05: 101, 12-07: 50); 52 % makes.
+Table `ml/data/features_real.csv` (`RealFeatureExportTest`, now with the live verdict `app_made`), judged by `ml/scripts/train_makemiss_real.py`.
+**Everything below was declared before any result was looked at** (it is also the docstring of the script):
+
+* settings (all subsample 0.8): **A** 60 trees depth 3 lr 0.1 (the earlier setting), **B** 100 trees depth 2 lr 0.1, **C** 100 trees depth 4 lr 0.05; variants **real** (real shots of the other sessions only) and **simreal** (+ 10,107 simulated shots, real weighted 5x); 3 seeds, accuracies are the mean over the seeds.
+* judging: leave-one-session-out (train on the other sessions of both views; the three tiny 12-05 centre files are merged into one fold of 17 shots) and train-on-the-other-days-test-one-day (same view).
+* **decision rule for the deployed shadow model:** the (setting, variant) with the highest mean of the two views' leave-one-session-out accuracy (side and centre weigh the same); ties within 0.25 point go to the simpler one (smaller depth, fewer trees, "real" before "simreal").
+
+### Leave-one-session-out, model alone (n right / n, mean of 3 seeds)
+| held-out | n | rules | live app | sim model | A real | A sim+real | B real | B sim+real | C real | **C sim+real** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **ALL side** | 174 | 148 (85.1 %) | 162 (93.1 %) | 156 (89.7 %) | 155.0 (89.1 %) | 158.7 (91.2 %) | 153.0 (87.9 %) | 160.0 (92.0 %) | 156.0 (89.7 %) | **158.0 (90.8 %)** |
+| **ALL centre** | 151 | 111 (73.5 %) | 111 (73.5 %) | 105 (69.5 %) | 113.0 (74.8 %) | 112.3 (74.4 %) | 113.0 (74.8 %) | 112.3 (74.4 %) | 114.0 (75.5 %) | **116.3 (77.0 %)** |
+| mean of the two views | | 79.3 % | 83.3 % | 79.6 % | 81.96 % | 82.79 % | 81.38 % | 83.17 % | 82.58 % | **83.92 %** |
+
+Spread of the mean over the 6 models: 81.4 % .. 83.9 % (2.5 points; the ordering inside it is noise-sized). **Chosen by the rule: C, sim+real** (best mean 83.92 %, no tie).
+Per session (side: 12-05 53.3/57, 12-07 58.3/66, 12-13 46.3/51; centre: 12-05 big 63.3/84, 12-07 44.0/50, small 12-05 files 9.0/17).
+
+### Train on the other days, test one day (same view; model alone)
+| held-out day | n | rules | live app | sim model | A real | A sim+real | B real | B sim+real | C real | C sim+real |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ALL side | 174 | 148 | 162 | 156 | 156.3 | 158.7 | 162.7 | 159.7 | 153.7 | 161.0 (92.5 %) |
+| ALL centre | 151 | 111 | 111 | 105 | 72.3 | 101.0 | 72.7 | 99.3 | 78.7 | 104.3 (69.1 %) |
+
+This harsher split (centre has only two days, so one day is the whole training set) shows what the leave-one-session-out table hides: **at the centre every real-only model collapses to chance (48-52 %) and sim+real stays below the rules (104.3 vs 111)**; at the side the chosen model is 161/174.
+
+### The live decision with each model's probability (side only; rules + model overrule with the ring guard + rim-rattle)
+rules alone 148/174, rules + rattle only 157/174, **live app (sim model) 162/174**; with the C sim+real probability 163/174, B sim+real 164/174, A sim+real 163/174, the real-only ones 156-160/174. A 1-2 shot difference to the live app is not a difference.
+
+### Calibration of the chosen model (leave-one-session-out probabilities, all 325 shots)
+| p | n | mean p | real make rate |
+|---|---|---|---|
+| 0.0-0.1 | 96 | 0.03 | 0.03 |
+| 0.1-0.3 | 21 | 0.20 | 0.29 |
+| 0.3-0.5 | 19 | 0.41 | 0.32 |
+| 0.5-0.7 | 23 | 0.62 | 0.65 |
+| 0.7-0.9 | 66 | 0.83 | 0.70 |
+| 0.9-1.0 | 100 | 0.95 | 0.93 |
+Fine at the ends; the 0.7-0.9 bin is over-confident (0.83 said, 0.70 real, n = 66).
+
+### What this means (honest reading)
+* The chosen model beats the rules at both views in leave-one-session-out (side +10, centre +5 shots) and the sim-trained model too (+2 / +11), but it does **not** clearly beat the live app at the side (158 alone / 163 as the live composite vs 162), and the day split says it is worse than the rules at the centre. So: **shadow only, the verdicts, stats and UI are unchanged.**
+* It was chosen by a rule fixed in advance, but the six models are within 2.5 points of each other, so the choice is not meaningful beyond "sim+real is a bit better than real-only".
+* **On every session registered up to 12-13 the shadow model is IN-SAMPLE** (trained on these shots); the scoreboard column `real*` is not evidence there.
+* **The true test is the next labelled session.** Wiring: `ShotSession` computes the probability (`ShotEvent.modelRealProbability`), `DetectionLog` writes it on the `#shot` line as `,model2=0.873` after the old `,model=0.948` (old files/readers unchanged), `MakeMissModelRealData.java` is the generated model (`train_makemiss_real.py --out`), the old `MakeMissModelData` is untouched.
+* Compare on the next session: pull, `make_review_sheet.py`, label, `ingest_labels.py`, then `ScoreboardReportTest` - read that session's row: `real*` (shadow model alone) vs `app` vs `rules` vs `sim`, all on shots the shadow model has never seen. Adopt it only if it beats the app on that session AND the earlier held-out numbers do not contradict it (centre: it must not be worse than the rules).

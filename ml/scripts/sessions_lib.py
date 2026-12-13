@@ -1,7 +1,7 @@
 """Shared helpers for the session tools (make_review_sheet.py, ingest_labels.py). Run with `python -I`.
 
 A "session" = one recording file written by the phone app: test_videos/sessions_*/session_YYYYMMDD_HHMMSS.csv (git-ignored).
-Its "#shot,<attemptTime>,<resultTime>,<MAKE|MISS>,<reason>[,model=p]" lines are the app's live verdicts; shot_no = the order of these lines.
+Its "#shot,<attemptTime>,<resultTime>,<MAKE|MISS>,<reason>[,model=p[,model2=p]]" lines are the app's live verdicts; shot_no = the order of these lines.
 """
 import csv
 import re
@@ -40,10 +40,13 @@ def read_session(path):
                         header[k] = v
             elif line.startswith("#shot,"):
                 p = line.rstrip("\n").split(",")
-                model_p = None
-                if len(p) > 5 and p[5].startswith("model="):
-                    model_p = float(p[5][6:])
-                shots.append(dict(attempt=float(p[1]), result=float(p[2]), verdict=p[3], reason=p[4], model_p=model_p))
+                model_p = model2_p = None
+                for extra in p[5:]:                       # ",model=p" (sim-trained) and ",model2=p" (shadow, real-trained) in any order
+                    if extra.startswith("model2="):
+                        model2_p = float(extra[7:])
+                    elif extra.startswith("model="):
+                        model_p = float(extra[6:])
+                shots.append(dict(attempt=float(p[1]), result=float(p[2]), verdict=p[3], reason=p[4], model_p=model_p, model2_p=model2_p))
             elif line.startswith("#label,"):
                 p = line.rstrip("\n").split(",")
                 labels[round(float(p[1]), 3)] = p[2]            # the developer's own "Fix last" taps (last one wins)

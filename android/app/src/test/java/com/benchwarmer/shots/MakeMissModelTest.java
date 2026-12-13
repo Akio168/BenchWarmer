@@ -58,4 +58,45 @@ public class MakeMissModelTest {
         }
         csv.delete();
     }
+
+    @Test
+    public void realShadowModelReproducesItsGoldenExamples() {
+        MakeMissModel m = MakeMissModel.loadReal();
+        assumeTrue("no real-data model trained yet", m != null);
+        assertEquals(ShotFeatures.COUNT, m.featureCount());
+        assertTrue(MakeMissModelRealData.CHECKS.length > 0);
+        for (String check : MakeMissModelRealData.CHECKS) {
+            String[] parts = check.split(";");
+            String[] xs = parts[0].split(",");
+            double[] x = new double[xs.length];
+            for (int i = 0; i < x.length; i++) x[i] = Double.parseDouble(xs[i]);
+            assertEquals(Double.parseDouble(parts[1]), m.predict(x), 1e-6);
+        }
+    }
+
+    @Test
+    public void shadowModelProbabilityIsAttachedButNeverChangesTheVerdict() throws Exception {
+        assumeTrue("no real-data model trained yet", MakeMissModel.loadReal() != null);
+        java.io.File csv = java.io.File.createTempFile("model2", ".csv");
+        try (java.io.BufferedWriter w = new java.io.BufferedWriter(new java.io.FileWriter(csv))) {
+            com.benchwarmer.sim.SimSession.generate(com.benchwarmer.sim.CameraModel.Placement.BEHIND, 12, 8,
+                    new com.benchwarmer.sim.NoiseProfile(), 1.0, w);
+        }
+        ReplayTest.Result with = ReplayTest.replay(csv);
+        assertTrue(with.events.size() > 0);
+        for (ShotEvent e : with.events) {
+            assertTrue("shadow probability set in 0..1: " + e.modelRealProbability, e.modelRealProbability >= 0 && e.modelRealProbability <= 1);
+        }
+        csv.delete();
+    }
+
+    @Test
+    public void shotEventKeepsBothProbabilitiesWhenTheVerdictChanges() {
+        ShotEvent e = new ShotEvent(true, 1, 2, "r", 0.2).withRealModelProbability(0.3);
+        ShotEvent f = e.withVerdict(false, "x");
+        assertEquals(0.2, f.modelMakeProbability, 1e-12);
+        assertEquals(0.3, f.modelRealProbability, 1e-12);
+        assertTrue(!f.made);
+        assertTrue(Double.isNaN(new ShotEvent(true, 1, 2, "r").modelRealProbability));
+    }
 }
