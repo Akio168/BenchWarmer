@@ -22,16 +22,16 @@ public class ThrowCheckDiagTest {
 
     @Test
     public void report() throws IOException {
-        List<RealLabels1213ReportTest.Set> sets = RealLabels1213ReportTest.sets();
-        assumeTrue("session files / labels missing", sets != null);
+        List<SessionRegistry.Entry> sets = new ArrayList<>();
+        for (SessionRegistry.Entry e : SessionRegistry.load(null)) if (e.view.equals("side")) sets.add(e);
+        assumeTrue("session files / labels missing", !sets.isEmpty());
         ShotConfig cfg = new ShotConfig();
         cfg.throwCheck = false;                              // see every attempt, whatever the check would say
         new File("../../ml/data").mkdirs();
         try (PrintWriter w = new PrintWriter(new File("../../ml/data/throw_fit.csv"))) {
             w.println("session,idx,truth,app_made,reason,t_attempt,n,nAll,span,accel,rms,xRms,vRange,xRange");
-            for (RealLabels1213ReportTest.Set s : sets) {
-                List<RealLabels1213ReportTest.Label> labels = new ArrayList<>();
-                for (RealLabels1213ReportTest.Label l : s.labels) labels.add(new RealLabels1213ReportTest.Label(l.answer, l.key));
+            for (SessionRegistry.Entry s : sets) {
+                List<SessionRegistry.Label> labels = s.freshLabels();
                 ShotSession session = new ShotSession(cfg, new BallTracker.Config());
                 String width = ReplayTest.headerValue(s.csv, "width");
                 if (width != null) session.setFrameWidth(Integer.parseInt(width));
@@ -42,9 +42,9 @@ public class ThrowCheckDiagTest {
                     all.addAll(f.rims);
                     ShotEvent e = session.update(f.t, all, f.moving);
                     if (e == null) continue;
-                    RealLabels1213ReportTest.Label best = null;
+                    SessionRegistry.Label best = null;
                     double bestD = 0.6;
-                    for (RealLabels1213ReportTest.Label l : labels) {
+                    for (SessionRegistry.Label l : labels) {
                         double d = Math.abs(l.key - e.attemptTime);
                         if (!l.used && d < bestD) {
                             bestD = d;
@@ -55,7 +55,7 @@ public class ThrowCheckDiagTest {
                     if (best == null || session.lastRim() == null) continue;
                     best.used = true;
                     ThrowCheck.Fit fit = ThrowCheck.fit(session.lastWindow(), session.lastRim(), cfg.rimLineFraction);
-                    w.println(String.format(Locale.US, "%s,%d,%s,%d,\"%s\",%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.2f,%.2f", s.name, k, best.answer, e.made ? 1 : 0,
+                    w.println(String.format(Locale.US, "%s,%d,%s,%d,\"%s\",%.3f,%d,%d,%.3f,%.2f,%.3f,%.3f,%.2f,%.2f", s.session, k, best.answer, e.made ? 1 : 0,
                             e.reason.replace("\"", ""), e.attemptTime, fit.n, fit.nAll, fit.span, fit.accel, fit.rms, fit.xRms, fit.vRange, fit.xRange));
                 }
             }
