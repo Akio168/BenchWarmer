@@ -6,6 +6,7 @@ import android.util.Log;
 
 import com.benchwarmer.camera.ClipSaver;
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.dribble.ColorBallFinder;
 import com.benchwarmer.dribble.DribbleCounter;
 import com.benchwarmer.dribble.FramePacer;
 import com.benchwarmer.dribble.DribbleRound;
@@ -37,6 +38,10 @@ public final class DribblePipeline {
     private static final float SCORE_THRESHOLD = 0.30f;      // a big, close ball: a little lower than the shot tracker's 0.35 (what the COUNTER gets)
     /** The detector runs at this lower threshold so the recording also holds weak detections (for studying / retraining); the counter ignores them. */
     private static final float RECORD_THRESHOLD = 0.15f;
+    private static final int COLOUR_WIDTH = 160;                // width of the small picture the colour finder works on
+    private static final float COLOUR_LEARN_SCORE = 0.60f;      // a YOLO ball this sure teaches the colour finder the ball colour
+    /** Use the colour finder as a second ball source (turn off to get the old YOLO-only behaviour). */
+    static final boolean USE_COLOUR_FINDER = true;
     /** Clean pictures of the raw frame while a round is on, about 3 per second (for labelling dribble frames and retraining the detector). */
     private static final boolean RECORD_FRAMES = true;
     private static final double PICTURE_INTERVAL_SEC = 0.33;
@@ -76,6 +81,9 @@ public final class DribblePipeline {
     private YoloDetector detector;                          // created on the first frame, on the analysis thread
     private String detectorStatus = "";
     private final DribbleCounter counter = new DribbleCounter();
+    private final ColorBallFinder colourFinder = new ColorBallFinder();   // second ball source: a blurred ball YOLO misses is still orange
+    private final FrameSampler sampler = new FrameSampler(COLOUR_WIDTH);
+    private final MovingAverage colourMs = new MovingAverage(0.1);
     private final DribbleRound round = new DribbleRound();
     private final MovingAverage inferMs = new MovingAverage(0.1);
 
@@ -196,6 +204,30 @@ public final class DribblePipeline {
             }
         }
 
+        // Second source: the colour finder. It runs every frame (a few ms) and is RECORDED every frame (class 3 'ballcolor'), but the
+        // counter only gets it when YOLO found no confident ball, so a sharp ball still comes from YOLO.
+        if (USE_COLOUR_FINDER) {
+            long c0 = System.nanoTime();
+            int[] px = sampler.grab(frame, rotation);
+            int sw = sampler.width(), sh = sampler.height();
+            double k = 1.0 / sampler.scale();                      // small-picture pixels -> upright frame pixels
+            for (Detection d : balls) {
+                if (d.score >= COLOUR_LEARN_SCORE) {
+                    colourFinder.learn(px, sw, sh, (float) (d.left / k), (float) (d.top / k), (float) (d.right / k), (float) (d.bottom / k));
+                    break;
+                }
+            }
+            Detection blob = colourFinder.find(px, sw, sh);
+            if (blob != null) {
+                Detection inFrame = new Detection(blob.classId, blob.label, blob.score, (float) (blob.left * k), (float) (blob.top * k),
+                        (float) (blob.right * k), (float) (blob.bottom * k));
+                if (balls.isEmpty()) balls.add(inFrame);
+                all = new ArrayList<>(all);                        // 'all' may be the shared empty list or the detector's list
+                all.add(inFrame);
+            }
+            colourMs.add((System.nanoTime() - c0) / 1e6);
+        }
+
         double bounceTime = counter.update(t, balls);
         DribbleRound.State before = round.state();
         round.update(t);
@@ -229,7 +261,7 @@ public final class DribblePipeline {
             bs = (shown.width() + shown.height()) / 2.0;
         }
         String hud = String.format(Locale.US, "%.0f FPS - %s%s", fps, detector == null ? (detectorStatus.isEmpty() ? "loading" : detectorStatus)
-                : (String.format(Locale.US, "ball model %.0f ms", inferMs.get())), recorderFile.isEmpty() ? "" : " - REC " + recorderFile + (clips == null ? "" : " (" + clips.savedCount() + " pics)"));
+                : (String.format(Locale.US, "ball model %.0f ms, colour %.1f ms", inferMs.get(), colourMs.get())), recorderFile.isEmpty() ? "" : " - REC " + recorderFile + (clips == null ? "" : " (" + clips.savedCount() + " pics)"));
         return new FrameResult(uw, uh, bx, by, bs, round.count(), counter.isLive(t), counter.ratePerSecond(t), round.state(),
                 round.secondsLeft(t), round.averagePerSecond(), hud);
     }
