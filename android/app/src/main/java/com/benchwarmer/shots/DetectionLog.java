@@ -134,6 +134,7 @@ public final class DetectionLog implements Closeable {
         if ("ball".equals(label) || "sports ball".equals(label)) return 0;
         if ("rim".equals(label)) return 1;
         if ("person".equals(label)) return 2;
+        if ("ballcolor".equals(label)) return 3;        // dribble mode: a ball found by its COLOUR (not by the detector)
         return -1;
     }
 }

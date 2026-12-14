@@ -32,6 +32,7 @@ public class DribbleReplayReportTest {
             int liveBounces = 0;
             List<Double> times = new ArrayList<>();
             List<List<Detection>> frames = new ArrayList<>();
+            List<List<Detection>> colour = new ArrayList<>();         // class 3 = ball found by colour (newer files); used only when YOLO has none
             try (BufferedReader r = new BufferedReader(new FileReader(f))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -45,6 +46,10 @@ public class DribbleReplayReportTest {
                         if (p[2].equals("-1")) {
                             times.add(Double.parseDouble(p[1]));
                             frames.add(new ArrayList<>());
+                            colour.add(new ArrayList<>());
+                        } else if (p[2].equals("3") && !frames.isEmpty()) {
+                            colour.get(colour.size() - 1).add(new Detection(3, "ballcolor", Float.parseFloat(p[3]), Float.parseFloat(p[4]),
+                                    Float.parseFloat(p[5]), Float.parseFloat(p[6]), Float.parseFloat(p[7])));
                         } else if (p[2].equals("0") && !frames.isEmpty() && Float.parseFloat(p[3]) >= 0.30f) {   // the app's counter only gets >= 0.30; newer files also hold weaker detections
                             frames.get(frames.size() - 1).add(new Detection(0, "ball", Float.parseFloat(p[3]), Float.parseFloat(p[4]),
                                     Float.parseFloat(p[5]), Float.parseFloat(p[6]), Float.parseFloat(p[7])));
@@ -53,10 +58,15 @@ public class DribbleReplayReportTest {
                 }
             }
             DribbleCounter c = new DribbleCounter();
-            for (int i = 0; i < times.size(); i++) c.update(times.get(i), frames.get(i));
+            DribbleCounter yoloOnly = new DribbleCounter();
+            for (int i = 0; i < times.size(); i++) {
+                yoloOnly.update(times.get(i), frames.get(i));
+                // as the app does: the colour blob only when YOLO has no confident ball in this frame
+                c.update(times.get(i), frames.get(i).isEmpty() ? colour.get(i) : frames.get(i));
+            }
             double seconds = times.isEmpty() ? 0 : times.get(times.size() - 1) - times.get(0);
-            out.append(String.format(Locale.US, "%s: %d frames, %.0f s, counted live %d, replay %d%n", f.getName(), times.size(), seconds,
-                    liveBounces, c.count()));
+            out.append(String.format(Locale.US, "%s: %d frames, %.0f s, counted live %d, replay %d (YOLO only: %d)%n", f.getName(), times.size(), seconds,
+                    liveBounces, c.count(), yoloOnly.count()));
         }
         System.out.println(out);
     }
