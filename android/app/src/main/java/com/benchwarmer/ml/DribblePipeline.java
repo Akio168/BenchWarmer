@@ -108,7 +108,11 @@ public final class DribblePipeline {
         if (modelAsset == null) detectorStatus = "no ball model (.tflite) in assets/";
     }
 
-    /** The best ball model in assets/: our v1 ball+rim, else v2 ball+rim+person, else the stock COCO model (it knows "sports ball"). */
+    /**
+     * The best ball model in assets/ for the dribble screen: our dribble-only detector (a file with "_dribble_" in its name) if present,
+     * else v1 ball+rim, else v2 ball+rim+person, else the stock COCO model (it knows "sports ball"). The ranking is in
+     * {@link ModelInfo#dribbleModelRank} (tested).
+     */
     private static String findBallModel(Context ctx) {
         String best = null;
         int bestRank = 0;
@@ -116,11 +120,7 @@ public final class DribblePipeline {
             String[] files = ctx.getAssets().list("");
             if (files != null) {
                 for (String f : files) {
-                    if (!f.endsWith(".tflite") || f.contains("_pose_")) continue;
-                    int rank = 0;
-                    if (f.contains("ballrim") && !f.contains("ballrimperson") && f.contains("_320_")) rank = 3;
-                    else if (f.contains("ballrimperson") && f.contains("_320_")) rank = 2;
-                    else if (f.contains("yolo26n_320_int8")) rank = 1;
+                    int rank = ModelInfo.dribbleModelRank(f);
                     if (rank > bestRank) {
                         bestRank = rank;
                         best = f;

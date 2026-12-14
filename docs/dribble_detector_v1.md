@@ -42,12 +42,34 @@ visible ball with no blob (~4 %), the rest had no ball in view (person leaning i
 smear), or the YOLO box when it agrees; 28 pictures have no pre-label. `review/manifest.csv` says where each label came from.
 **The pre-labels are only a start**: false ones (leg, chin) must be deleted, missed balls added, smear boxes made sensible.
 
+## 3. Training notebook and app side (prepared 2026-12-15, NOT run)
+* `ml/notebooks/11_train_dribble_v1.ipynb` (generator `ml/scripts/nbgen/make_11.py`, syntax-checked only): fine-tunes `yolo26n_320_ballrim_v1/weights/best.pt`
+  (imgsz 320, SGD lr0 0.002, <= 50 epochs, patience 15) on your REVIEWED dribble pictures (train_* repeated x4) + a small public slice (1,500 train / 300 val
+  pictures of `bw_ballrim_v1.zip`, so sharp and small balls are not forgotten), validates on the held-out round (val_* = the whole 60 s round 185058).
+  Saves to `MyDrive/BenchWarmer/runs/yolo26n_320_ballrim_dribble_v1/`, INT8 export to `MyDrive/BenchWarmer/models/ballrim_dribble_v1/yolo26n_320_ballrim_dribble_v1_int8.tflite`.
+  Without the reviewed zip it falls back to the pre-label zip in a printed **SAFE MODE** (only pictures with a ball box, validation numbers NOT meaningful: with
+  the current pre-labels 245 of 270 train pictures and 97 of 100 val pictures have a ball box).
+* App: the DRIBBLE screen picks the best model in `assets/` with `ModelInfo.dribbleModelRank`: a file with `_dribble_` and `ballrim` and `_320_` (rank 4) > v1 ball/rim 320 (3)
+  > v2 ball/rim/person 320 (2) > stock COCO 320 (1). The SHOT tracker never lists or picks `_dribble_` files (`ModelInfo.isShotDetectorCandidate`, like `_pose_` files).
+  The file name keeps `ballrim`, so the labels are read as ball/rim. The colour finder stays as it is (second source when YOLO has no confident ball). Tests: `ModelInfoTest`.
+
 ### Steps for the developer
-1. Upload `ml/data/bw_dribble_v1_review.zip` to Drive `MyDrive/BenchWarmer/datasets/` (and to Roboflow/CVAT: new project "object detection", class `ball`, import
-   the `review/` folder: images + YOLO txt).
-2. Review the 100 `val_` pictures first (they give the honest number), then the 270 `train_` ones. Rules: label ONLY the ball; label it when it is
-   blurred (box around the whole smear); a ball cut by the bottom edge gets a box up to the edge; no label if the ball is not in the picture.
-3. Export in YOLO format, put the result on Drive as `datasets/bw_dribble_v1_reviewed.zip`.
-4. Later (not built yet): a Colab notebook `11_train_dribble_v1` fine-tunes the v1 ball/rim detector (`runs/yolo26n_320_ballrim_v1/weights/best.pt`)
-   on public data + these pictures (own pictures repeated), pass criteria: public-test ball mAP50 >= 0.80, recall on the reviewed `val_` round clearly
-   above v1's, then INT8 export and a phone benchmark.
+1. Upload `ml/data/bw_dribble_v1_review.zip` (46 MB) to Drive `MyDrive/BenchWarmer/datasets/`; also import its `review/` folder (images + YOLO txt) into Roboflow or CVAT
+   (object detection, one class `ball`).
+2. Review the 100 `val_` pictures first (they decide the honest number), then the 270 `train_` ones. Delete false boxes (chin, leg), ADD missed balls - the blurred ones
+   above all - and label only the ball. A ball cut by the bottom edge gets a box up to the edge; no box when the ball is not in the picture. Keep the file names.
+3. Export in YOLO format and save it on Drive as `datasets/bw_dribble_v1_reviewed.zip` (flat or Roboflow folders both work; the notebook splits by the `train_` / `val_` file-name prefix).
+4. Colab: upload `ml/notebooks/11_train_dribble_v1.ipynb`, Runtime -> **T4 GPU**, Run all (15-30 min). Paste to Claude: the table of step 5, the two lines of step 6 and the table of step 8.
+5. If it passes: Claude (or you) copies `yolo26n_320_ballrim_dribble_v1_int8.tflite` into `android/app/src/main/assets/` (git-ignored) and installs; benchmark note in `docs/benchmarks.md` (ms per frame, FPS).
+6. Live test: a 60 s round with the phone ~3 m away, count your own dribbles, send me the app's count and pull `dribble_*.csv`; replay report compares replay / YOLO only / your count.
+
+### Pass criterion
+* Held-out round (reviewed labels): ball recall at the app's threshold (score >= 0.30, step 6) **clearly above v1's** (v1 sees the ball in ~29 % of the pictures), INT8 file not much worse than the FP32 model.
+* Live: the 60 s round count **within ~10 % of your own count**.
+* The public-test numbers (ball mAP50 >= 0.80) only matter if this model were ever used for shots: it is not.
+
+### What to expect (honest)
+* Blurred-ball recall should rise a lot (that is what the labels teach); the colour finder keeps helping where YOLO still misses.
+* The model is scene-specific: one player, one ball, one court, one shirt. A different ball or light may fall back to v1 behaviour: record rounds in another place before trusting it.
+* Same network size as v1: FPS should not change (check anyway), the colour finder adds a few ms.
+* If the reviewed labels are few or noisy the gain shrinks; the validation round is a single 60 s round (100 neighbouring pictures), so the numbers are coarse.

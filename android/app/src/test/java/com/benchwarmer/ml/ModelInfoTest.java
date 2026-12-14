@@ -30,4 +30,42 @@ public class ModelInfoTest {
         assertEquals(320, ModelInfo.inputSizeFromFileName("detector.tflite"));
         assertEquals(320, ModelInfo.inputSizeFromFileName("yolo11n_int8.tflite"));
     }
+
+    private static final String V1 = "yolo26n_320_ballrim_v1_int8.tflite";
+    private static final String DRIBBLE = "yolo26n_320_ballrim_dribble_v1_int8.tflite";
+
+    @Test
+    public void dribbleModelKeepsBallRimLabelsAndSize() {
+        assertEquals(2, ModelInfo.labelsForFileName(DRIBBLE).length);
+        assertEquals("ball", ModelInfo.labelsForFileName(DRIBBLE)[0]);
+        assertEquals(320, ModelInfo.inputSizeFromFileName(DRIBBLE));
+    }
+
+    @Test
+    public void dribbleScreenPrefersTheDribbleModelThenV1ThenV2ThenStock() {
+        assertEquals(4, ModelInfo.dribbleModelRank(DRIBBLE));
+        assertEquals(3, ModelInfo.dribbleModelRank(V1));
+        assertEquals(2, ModelInfo.dribbleModelRank("yolo26n_320_ballrimperson_v2_int8.tflite"));
+        assertEquals(1, ModelInfo.dribbleModelRank("yolo26n_320_int8.tflite"));
+        org.junit.Assert.assertTrue(ModelInfo.dribbleModelRank(DRIBBLE) > ModelInfo.dribbleModelRank(V1));
+    }
+
+    @Test
+    public void dribbleScreenIgnoresPoseOtherSizesAndNonModels() {
+        assertEquals(0, ModelInfo.dribbleModelRank("yolo26n_256_pose_int8.tflite"));
+        assertEquals(0, ModelInfo.dribbleModelRank("yolo26n_256_ballrim_v1_int8.tflite"));
+        assertEquals(0, ModelInfo.dribbleModelRank("yolo26n_256_ballrim_dribble_v1_int8.tflite"));
+        assertEquals(0, ModelInfo.dribbleModelRank("pose_landmarker_lite.task"));
+        assertEquals(0, ModelInfo.dribbleModelRank("yolo11n_320_fp32.tflite"));
+    }
+
+    @Test
+    public void shotTrackerNeverSeesTheDribbleOrPoseModels() {
+        org.junit.Assert.assertTrue(ModelInfo.isShotDetectorCandidate(V1));
+        org.junit.Assert.assertTrue(ModelInfo.isShotDetectorCandidate("yolo26n_256_ballrimperson_v2_int8.tflite"));
+        org.junit.Assert.assertTrue(ModelInfo.isShotDetectorCandidate("yolo26n_320_int8.tflite"));
+        org.junit.Assert.assertFalse(ModelInfo.isShotDetectorCandidate(DRIBBLE));
+        org.junit.Assert.assertFalse(ModelInfo.isShotDetectorCandidate("yolo26n_256_pose_int8.tflite"));
+        org.junit.Assert.assertFalse(ModelInfo.isShotDetectorCandidate("pose_landmarker_lite.task"));
+    }
 }
