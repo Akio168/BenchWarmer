@@ -47,8 +47,12 @@ public final class ShotConfig {
      * three sideline sessions, 16 of them really misses): >= 2 reversals flagged 12 shots, 9 fake makes and 3 real makes (>= 3 reversals: 3 and
      * 0). The 2D picture cannot see a ball that hits the front rim and falls out the other side, so this is a statistical signal, not a
      * proof: it costs about 3 real makes per 9 fake makes removed.
+     * 2026-12-14: the 12-14 sideline session (82 real shots, never seen when the rule was chosen) showed that 2 does NOT generalise: it turned
+     * 7 real makes into misses and removed only 2 fake makes (app 71 -> 66 of 82 right). Right shots over the four labelled sideline sessions
+     * (of 256): off 227, 2 reversals 228, 3 reversals 230, 4 reversals 228. 3 is never worse than off in any session; chosen as the conservative
+     * value (it was still picked with hindsight: expect about zero net gain, treat the rule as nearly neutral).
      */
-    public int rimRattleBounces = 2;
+    public int rimRattleBounces = 3;
 
     /**
      * Real-throw check (ThrowCheck) at the sideline / behind camera: an attempt that is not a throw is dropped (not counted, logged as
