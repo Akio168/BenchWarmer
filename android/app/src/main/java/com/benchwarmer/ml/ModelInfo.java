@@ -39,6 +39,34 @@ public final class ModelInfo {
         return CocoLabels.NAMES;
     }
 
+    /** True for the dribble-only ball detector (e.g. yolo26n_320_ballrim_dribble_v1_int8.tflite, notebook 11). */
+    public static boolean isDribbleModel(String fileName) {
+        return fileName.contains("_dribble_");
+    }
+
+    /**
+     * Can the SHOT tracker use this asset as its ball/rim detector? Pose models and the dribble-only detector are excluded:
+     * the dribble model was trained on close, blurred front-camera balls and is not checked against shots.
+     */
+    public static boolean isShotDetectorCandidate(String fileName) {
+        return fileName.endsWith(".tflite") && !fileName.contains("_pose_") && !isDribbleModel(fileName);
+    }
+
+    /**
+     * How much the DRIBBLE screen likes a model file (0 = cannot use, higher = better):
+     * 4 = our dribble-only detector (320), 3 = v1 ball+rim (320), 2 = v2 ball+rim+person (320), 1 = stock COCO 320, 0 = anything else.
+     */
+    public static int dribbleModelRank(String fileName) {
+        if (!fileName.endsWith(".tflite") || fileName.contains("_pose_")) return 0;
+        boolean is320 = fileName.contains("_320_");
+        if (isDribbleModel(fileName) && fileName.contains("ballrim") && is320) return 4;
+        if (isDribbleModel(fileName)) return 0;                                 // a dribble model at another size: not supported
+        if (fileName.contains("ballrim") && !fileName.contains("ballrimperson") && is320) return 3;
+        if (fileName.contains("ballrimperson") && is320) return 2;
+        if (fileName.contains("yolo26n_320_int8")) return 1;
+        return 0;
+    }
+
     /** Input size encoded in the file name, or 320 if there is none. */
     public static int inputSizeFromFileName(String fileName) {
         Matcher m = SIZE.matcher(fileName);

@@ -294,6 +294,7 @@ public final class VisionPipeline implements AutoCloseable {
                         if (poseYoloAsset == null || f.contains("_256_") && f.contains("int8")) poseYoloAsset = f;
                         continue;
                     }
+                    if (!ModelInfo.isShotDetectorCandidate(f)) continue; // the dribble-only detector is for the dribble screen only
                     models.add(f);
                 }
             }
