@@ -127,7 +127,8 @@ public final class DribblePipeline {
     private final AtomicBoolean pendingStop = new AtomicBoolean(false);
     // Set by close(). close() must run on the analysis thread after the last frame (CameraSession.shutdown does this), so a plain
     // boolean is enough: process() and close() never run at the same time.
-    private boolean closed;
+    // volatile because prepareGame() reads it on the UI thread (it is only written on the analysis thread).
+    private volatile boolean closed;
     private boolean closeRecorderNextFrame;                 // DONE was reached: keep recording one more frame, then close
 
     private DetectionLog recorder;
@@ -147,6 +148,8 @@ public final class DribblePipeline {
     private volatile String poseStatus = "off";                 // "off" -> "loading" -> "ready" | "unavailable"
     private Future<PoseResult> poseFuture;                      // analysis thread only: the pose run in progress, or null
     private double poseSubmitT;
+    private boolean discardPoseResult;                          // analysis thread only: the run in progress belongs to an old round
+    private int lastPoseSubmitFrame = -1000;
     private final FrameConverter poseRotator = new FrameConverter();    // analysis thread only
     private Bitmap poseInput;                                   // pose-owned upright copy of the frame (the camera reuses its bitmaps)
     private Canvas poseInputCanvas;
@@ -209,7 +212,7 @@ public final class DribblePipeline {
 
     /** UI thread: load the pose model in the background (call when the player picks Game mode). Safe to call again. */
     public void prepareGame() {
-        if (!"off".equals(poseStatus)) return;
+        if (closed || !"off".equals(poseStatus)) return;     // after close() the executor is shut down and would reject the task
         poseStatus = "loading";
         poseExecutor.execute(() -> {
             try {
@@ -246,11 +249,12 @@ public final class DribblePipeline {
 
         // Start / stop pressed on the screen since the last frame. Stop is handled FIRST, so "Stop then Start" ends as a started
         // round and "Start then Stop" never leaves an empty recording file behind.
+        boolean freeEnded = false;                        // End pressed in a running Free round in THIS frame
         if (pendingStop.getAndSet(false)) {
             round.update(t);                              // bring the state up to date (an End tap in the first frame after the countdown must count)
             if (mode == DribbleMode.FREE && round.state() == DribbleRound.State.RUNNING) {
                 round.finish(t);                          // End: keep the count and show the summary
-                closeRecorderNextFrame = true;
+                freeEnded = true;                         // the recorder is closed one frame AFTER this one (see below)
             } else {
                 round.reset();
                 counter.reset();
@@ -271,6 +275,7 @@ public final class DribblePipeline {
                 if (mode == DribbleMode.FREE) round.startFree(t);
                 else round.start(t, request.seconds);
                 closeRecorderNextFrame = false;
+                freeEnded = false;                        // a new round replaced the ended one: its recorder must stay open
                 openRecorder(uw, uh);
             }
         }
@@ -360,7 +365,7 @@ public final class DribblePipeline {
             closeRecorder();
             closeRecorderNextFrame = false;
         }
-        if (round.state() == DribbleRound.State.DONE && before != DribbleRound.State.DONE) closeRecorderNextFrame = true;
+        if (freeEnded || (round.state() == DribbleRound.State.DONE && before != DribbleRound.State.DONE)) closeRecorderNextFrame = true;
 
         // The ball to draw: the best one this frame.
         Detection shown = null;
@@ -383,7 +388,9 @@ public final class DribblePipeline {
         game = null;                                               // a fresh game is created when the next Game round runs
         if (handTracker != null) handTracker.reset();
         lastHands = Collections.emptyList();
-        poseFuture = null;                                         // a pose run in progress is simply ignored when it ends
+        // A pose run in progress keeps reading poseInput, so poseFuture stays set (stepPose sees the pose thread as busy);
+        // its result is thrown away when it is harvested.
+        discardPoseResult = poseFuture != null;
     }
 
     /** Every 2nd frame (3rd when the phone is very hot): hand the frame to the pose thread, and collect the finished result. Never waits. */
@@ -392,7 +399,7 @@ public final class DribblePipeline {
         if (poseFuture != null && poseFuture.isDone()) {
             try {
                 PoseResult r = poseFuture.get();
-                if (r != null) {
+                if (r != null && !discardPoseResult) {
                     handTracker.update(poseSubmitT, r);
                     poseMs.add(pose.getLastInferenceMs());
                     final double ps = poseSubmitT;
@@ -404,12 +411,14 @@ public final class DribblePipeline {
                 Log.e(TAG, "Pose run failed", e);
             }
             poseFuture = null;
+            discardPoseResult = false;
         }
         if (t >= nextThermalCheckT) {
             nextThermalCheckT = t + 5.0;
             poseEvery = thermalSevere() ? 3 : 2;
         }
-        if (poseFuture == null && frameIndex % poseEvery == 0) {
+        if (poseFuture == null && frameIndex - lastPoseSubmitFrame >= poseEvery) {
+            lastPoseSubmitFrame = frameIndex;
             Bitmap upright = copyUpright(frame, rotation);
             final PoseEstimator p = pose;
             final long ts = timestampMs;
