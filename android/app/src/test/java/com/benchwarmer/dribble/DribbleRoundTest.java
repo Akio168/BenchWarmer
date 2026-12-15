@@ -1,6 +1,8 @@
 package com.benchwarmer.dribble;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -66,5 +68,55 @@ public class DribbleRoundTest {
         assertEquals(0, r.count());
         r.start(50.0, 60);
         assertEquals(DribbleRound.State.COUNTDOWN, r.update(50.1));
+    }
+
+    @Test
+    public void freeRound_neverEndsByItself_andCountsEveryBounceUntilFinished() {
+        DribbleRound r = new DribbleRound();
+        r.startFree(10.0);
+        assertEquals(DribbleRound.State.COUNTDOWN, r.update(11.0));
+        assertEquals(DribbleRound.State.RUNNING, r.update(13.1));
+        r.onBounce(13.5);
+        r.onBounce(100.0);
+        assertEquals(DribbleRound.State.RUNNING, r.update(500.0));      // still running after 8 minutes
+        r.onBounce(500.0);
+        assertEquals(3, r.count());
+        assertTrue(r.isFree());
+    }
+
+    @Test
+    public void freeRound_finishEndsItAndFreezesTheTimeAndAverage() {
+        DribbleRound r = new DribbleRound();
+        r.startFree(10.0);
+        r.update(13.1);
+        r.onBounce(14.0);
+        r.onBounce(15.0);
+        r.update(23.0);
+        r.finish(23.0);
+        assertEquals(DribbleRound.State.DONE, r.state());
+        assertEquals(10.0, r.elapsed(99.0), 1e-9);                      // 23 - 13 (the run began at 13.0), frozen
+        assertEquals(0.2, r.averagePerSecond(), 1e-9);                  // 2 bounces in 10 s
+        r.onBounce(30.0);                                               // after the end: not counted
+        assertEquals(2, r.count());
+    }
+
+    @Test
+    public void freeRound_finishDuringTheCountdownDoesNothing() {
+        DribbleRound r = new DribbleRound();
+        r.startFree(10.0);
+        r.update(11.0);
+        r.finish(11.0);
+        assertEquals(DribbleRound.State.COUNTDOWN, r.state());
+    }
+
+    @Test
+    public void timedRound_isNotFree_andElapsedFollowsTheClock() {
+        DribbleRound r = new DribbleRound();
+        r.start(10.0, 30);
+        r.update(20.0);
+        assertFalse(r.isFree());
+        assertEquals(7.0, r.elapsed(20.0), 1e-9);
+        r.update(50.0);
+        assertEquals(30.0, r.elapsed(99.0), 1e-9);
     }
 }
