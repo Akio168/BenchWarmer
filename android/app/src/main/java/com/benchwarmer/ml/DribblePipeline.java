@@ -2,12 +2,19 @@ package com.benchwarmer.ml;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Build;
+import android.os.PowerManager;
 import android.util.Log;
 
 import com.benchwarmer.camera.ClipSaver;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.dribble.ColorBallFinder;
 import com.benchwarmer.dribble.DribbleCounter;
+import com.benchwarmer.dribble.DribbleMode;
+import com.benchwarmer.dribble.HandTracker;
+import com.benchwarmer.dribble.StarGame;
+import com.benchwarmer.dribble.StarGameConfig;
 import com.benchwarmer.dribble.FramePacer;
 import com.benchwarmer.dribble.DribbleRound;
 import com.benchwarmer.shots.DetectionLog;
@@ -22,8 +29,11 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Everything the dribble screen needs for ONE front-camera frame: the ball detector (the same v1 ball/rim model the shot tracker uses; the rim
@@ -58,9 +68,16 @@ public final class DribblePipeline {
         public final double secondsLeft;
         public final double averagePerSecond;
         public final String hud;
+        public final DribbleMode mode;
+        public final StarGame.Snapshot game;             // null unless the round is a Game round
+        public final List<StarGame.Hand> hands;          // display space (mirrored), picture-height units; empty outside Game mode
+        public final String poseStatus;                  // "off", "loading", "ready" or "unavailable"
+        public final double timeSec;                     // this frame's time, for effects that fade out
+        public final double elapsedSec;                  // seconds since the run began (Free mode shows it)
 
         FrameResult(int w, int h, double bx, double by, double bs, int count, boolean live, double rate, DribbleRound.State state,
-                    double secondsLeft, double avg, String hud) {
+                    double secondsLeft, double avg, String hud, DribbleMode mode, StarGame.Snapshot game, List<StarGame.Hand> hands,
+                    String poseStatus, double timeSec, double elapsedSec) {
             this.frameWidth = w;
             this.frameHeight = h;
             this.ballX = bx;
@@ -73,6 +90,12 @@ public final class DribblePipeline {
             this.secondsLeft = secondsLeft;
             this.averagePerSecond = avg;
             this.hud = hud;
+            this.mode = mode;
+            this.game = game;
+            this.hands = hands;
+            this.poseStatus = poseStatus;
+            this.timeSec = timeSec;
+            this.elapsedSec = elapsedSec;
         }
     }
 
@@ -89,7 +112,18 @@ public final class DribblePipeline {
 
     // Commands from the UI thread. An AtomicInteger / AtomicBoolean lets process() read AND clear the value in ONE step
     // (getAndSet). With a plain volatile "read, then clear" a tap that arrives between the two steps would be overwritten and lost.
-    private final AtomicInteger pendingStartSeconds = new AtomicInteger(0);   // > 0: the user pressed Start
+    /** What the user asked for with a Start button (mode + length). Read AND cleared in one step with getAndSet. */
+    private static final class StartRequest {
+        final DribbleMode mode;
+        final int seconds;
+
+        StartRequest(DribbleMode mode, int seconds) {
+            this.mode = mode;
+            this.seconds = seconds;
+        }
+    }
+
+    private final AtomicReference<StartRequest> pendingStart = new AtomicReference<>();
     private final AtomicBoolean pendingStop = new AtomicBoolean(false);
     // Set by close(). close() must run on the analysis thread after the last frame (CameraSession.shutdown does this), so a plain
     // boolean is enough: process() and close() never run at the same time.
@@ -101,6 +135,26 @@ public final class DribblePipeline {
     private String recorderFile = "";
     private ClipSaver clips;                                // clean pictures; null when off, failed or no round is recorded
     private final FramePacer pacer = new FramePacer(PICTURE_INTERVAL_SEC);
+
+    // ---- Game mode: hands from the pose model ----
+    private DribbleMode mode = DribbleMode.TIMED;              // analysis thread: the mode of the round that is running / was last started
+    private final StarGameConfig gameConfig = new StarGameConfig();
+    private StarGame game;                                      // created on the first frame (needs the picture's aspect)
+    private HandTracker handTracker;
+    private double gameAspect = -1;
+    private final ExecutorService poseExecutor = Executors.newSingleThreadExecutor();    // MediaPipe lives on this thread only
+    private PoseEstimator pose;                                 // created, used and closed on poseExecutor
+    private volatile String poseStatus = "off";                 // "off" -> "loading" -> "ready" | "unavailable"
+    private Future<PoseResult> poseFuture;                      // analysis thread only: the pose run in progress, or null
+    private double poseSubmitT;
+    private final FrameConverter poseRotator = new FrameConverter();    // analysis thread only
+    private Bitmap poseInput;                                   // pose-owned upright copy of the frame (the camera reuses its bitmaps)
+    private Canvas poseInputCanvas;
+    private final MovingAverage poseMs = new MovingAverage(0.1);
+    private int frameIndex;
+    private int poseEvery = 2;
+    private double nextThermalCheckT;
+    private List<StarGame.Hand> lastHands = Collections.emptyList();
 
     public DribblePipeline(Context context) {
         this.context = context.getApplicationContext();
@@ -133,14 +187,39 @@ public final class DribblePipeline {
         return best;
     }
 
-    /** UI thread: begin the countdown for a round of {@code seconds}. */
+    /** UI thread: begin the countdown for a TIMED round of {@code seconds}. */
     public void startRound(int seconds) {
-        pendingStartSeconds.set(seconds);
+        pendingStart.set(new StartRequest(DribbleMode.TIMED, seconds));
     }
 
-    /** UI thread: abandon the round and go back to READY. */
+    /** UI thread: begin a FREE round (no timer; End/Stop ends it with a summary). */
+    public void startFree() {
+        pendingStart.set(new StartRequest(DribbleMode.FREE, 0));
+    }
+
+    /** UI thread: begin a GAME round (the star game, 60 s). Ignored unless the pose model is ready. */
+    public void startGame() {
+        if ("ready".equals(poseStatus)) pendingStart.set(new StartRequest(DribbleMode.GAME, (int) gameConfig.roundSeconds));
+    }
+
+    /** UI thread: in a running FREE round this ends it (summary); in any other state it abandons the round and goes back to READY. */
     public void stopRound() {
         pendingStop.set(true);
+    }
+
+    /** UI thread: load the pose model in the background (call when the player picks Game mode). Safe to call again. */
+    public void prepareGame() {
+        if (!"off".equals(poseStatus)) return;
+        poseStatus = "loading";
+        poseExecutor.execute(() -> {
+            try {
+                pose = PoseEstimator.create(context, true);
+                poseStatus = pose == null ? "unavailable" : "ready";
+            } catch (Exception e) {
+                Log.e(TAG, "Pose model could not start", e);
+                poseStatus = "unavailable";
+            }
+        });
     }
 
     /** Analysis thread: handle one camera frame. */
@@ -152,7 +231,7 @@ public final class DribblePipeline {
         // After close() the pipeline stays dead: no new detector, no new recorder (nothing would close them).
         if (closed) {
             return new FrameResult(uw, uh, Double.NaN, Double.NaN, Double.NaN, round.count(), false, 0, round.state(), 0,
-                    round.averagePerSecond(), "closed");
+                    round.averagePerSecond(), "closed", mode, null, Collections.<StarGame.Hand>emptyList(), poseStatus, t, round.elapsed(t));
         }
 
         if (detector == null && modelAsset != null && detectorStatus.isEmpty()) {
@@ -168,23 +247,34 @@ public final class DribblePipeline {
         // Start / stop pressed on the screen since the last frame. Stop is handled FIRST, so "Stop then Start" ends as a started
         // round and "Start then Stop" never leaves an empty recording file behind.
         if (pendingStop.getAndSet(false)) {
-            round.reset();
-            counter.reset();
-            closeRecorder();
-            closeRecorderNextFrame = false;
+            round.update(t);                              // bring the state up to date (an End tap in the first frame after the countdown must count)
+            if (mode == DribbleMode.FREE && round.state() == DribbleRound.State.RUNNING) {
+                round.finish(t);                          // End: keep the count and show the summary
+                closeRecorderNextFrame = true;
+            } else {
+                round.reset();
+                counter.reset();
+                resetGame();
+                closeRecorder();
+                closeRecorderNextFrame = false;
+            }
         }
-        int startSeconds = pendingStartSeconds.getAndSet(0);
-        if (startSeconds > 0) {
+        StartRequest request = pendingStart.getAndSet(null);
+        if (request != null) {
             // Start guard: only begin a new round from READY or DONE. A second tap while the countdown or a round is
             // running is ignored, so a double tap cannot wipe a live count.
             DribbleRound.State s = round.state();
             if (s == DribbleRound.State.READY || s == DribbleRound.State.DONE) {
                 counter.reset();
-                round.start(t, startSeconds);
+                resetGame();
+                mode = request.mode;
+                if (mode == DribbleMode.FREE) round.startFree(t);
+                else round.start(t, request.seconds);
                 closeRecorderNextFrame = false;
                 openRecorder(uw, uh);
             }
         }
+        frameIndex++;
 
         List<Detection> balls = new ArrayList<>();
         List<Detection> all = Collections.emptyList();
@@ -235,6 +325,27 @@ public final class DribblePipeline {
             round.onBounce(bounceTime);
             record(() -> recorder.bounce(bounceTime));
         }
+        // ---- Game mode: hands from the pose model, then the star game ----
+        StarGame.Snapshot gameSnapshot = null;
+        DribbleRound.State roundNow = round.state();
+        boolean gameRound = mode == DribbleMode.GAME && (roundNow == DribbleRound.State.COUNTDOWN || roundNow == DribbleRound.State.RUNNING
+                || roundNow == DribbleRound.State.DONE);
+        if (gameRound) {
+            double aspect = uw / (double) uh;
+            if (game == null || Math.abs(aspect - gameAspect) > 1e-6) {
+                gameAspect = aspect;
+                game = new StarGame(gameConfig, aspect);
+                handTracker = new HandTracker(aspect);
+            }
+            if (roundNow == DribbleRound.State.COUNTDOWN || roundNow == DribbleRound.State.RUNNING) stepPose(frame, rotation, timestampMs, t);
+            if (roundNow == DribbleRound.State.RUNNING && before != DribbleRound.State.RUNNING) game.start(t);     // the run began now
+            if (roundNow == DribbleRound.State.RUNNING) {
+                lastHands = handTracker.hands(t);
+                List<StarGame.Event> events = game.update(t, lastHands, counter.isLive(t));
+                recordGameEvents(t, events);
+            }
+            gameSnapshot = game.snapshot(t);
+        }
         if (recorder != null) {
             final List<Detection> toRecord = all;
             final int index = recorder.frames();            // this frame's number in the CSV (read BEFORE writing it)
@@ -261,9 +372,80 @@ public final class DribblePipeline {
             bs = (shown.width() + shown.height()) / 2.0;
         }
         String hud = String.format(Locale.US, "%.0f FPS - %s%s", fps, detector == null ? (detectorStatus.isEmpty() ? "loading" : detectorStatus)
-                : (String.format(Locale.US, "ball model %.0f ms, colour %.1f ms", inferMs.get(), colourMs.get())), recorderFile.isEmpty() ? "" : " - REC " + recorderFile + (clips == null ? "" : " (" + clips.savedCount() + " pics)"));
+                : (String.format(Locale.US, "ball model %.0f ms, colour %.1f ms%s", inferMs.get(), colourMs.get(),
+                        mode == DribbleMode.GAME && "ready".equals(poseStatus) ? String.format(Locale.US, ", pose %.0f ms (every %d)", poseMs.get(), poseEvery) : "")), recorderFile.isEmpty() ? "" : " - REC " + recorderFile + (clips == null ? "" : " (" + clips.savedCount() + " pics)"));
         return new FrameResult(uw, uh, bx, by, bs, round.count(), counter.isLive(t), counter.ratePerSecond(t), round.state(),
-                round.secondsLeft(t), round.averagePerSecond(), hud);
+                round.secondsLeft(t), round.averagePerSecond(), hud, mode, gameSnapshot, gameRound ? lastHands : Collections.<StarGame.Hand>emptyList(),
+                poseStatus, t, round.elapsed(t));
+    }
+
+    private void resetGame() {
+        game = null;                                               // a fresh game is created when the next Game round runs
+        if (handTracker != null) handTracker.reset();
+        lastHands = Collections.emptyList();
+        poseFuture = null;                                         // a pose run in progress is simply ignored when it ends
+    }
+
+    /** Every 2nd frame (3rd when the phone is very hot): hand the frame to the pose thread, and collect the finished result. Never waits. */
+    private void stepPose(Bitmap frame, int rotation, long timestampMs, double t) {
+        if (!"ready".equals(poseStatus) || pose == null) return;
+        if (poseFuture != null && poseFuture.isDone()) {
+            try {
+                PoseResult r = poseFuture.get();
+                if (r != null) {
+                    handTracker.update(poseSubmitT, r);
+                    poseMs.add(pose.getLastInferenceMs());
+                    final double ps = poseSubmitT;
+                    final List<StarGame.Hand> now = handTracker.hands(ps);
+                    record(() -> recorder.hands(ps, now.size() > 0 ? now.get(0).x : Double.NaN, now.size() > 0 ? now.get(0).y : Double.NaN,
+                            now.size() > 1 ? now.get(1).x : Double.NaN, now.size() > 1 ? now.get(1).y : Double.NaN));
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Pose run failed", e);
+            }
+            poseFuture = null;
+        }
+        if (t >= nextThermalCheckT) {
+            nextThermalCheckT = t + 5.0;
+            poseEvery = thermalSevere() ? 3 : 2;
+        }
+        if (poseFuture == null && frameIndex % poseEvery == 0) {
+            Bitmap upright = copyUpright(frame, rotation);
+            final PoseEstimator p = pose;
+            final long ts = timestampMs;
+            poseSubmitT = t;
+            poseFuture = poseExecutor.submit(() -> p.detect(upright, ts));
+        }
+    }
+
+    /** The upright picture in a bitmap that only the pose thread uses until its run ends (FrameConverter.rotate returns the camera's own bitmap when rotation is 0). */
+    private Bitmap copyUpright(Bitmap frame, int rotation) {
+        Bitmap upright = poseRotator.rotate(frame, rotation);
+        if (poseInput == null || poseInput.getWidth() != upright.getWidth() || poseInput.getHeight() != upright.getHeight()) {
+            poseInput = Bitmap.createBitmap(upright.getWidth(), upright.getHeight(), Bitmap.Config.ARGB_8888);
+            poseInputCanvas = new Canvas(poseInput);
+        }
+        poseInputCanvas.drawBitmap(upright, 0, 0, null);
+        return poseInput;
+    }
+
+    private boolean thermalSevere() {
+        if (Build.VERSION.SDK_INT < 29) return false;                   // getCurrentThermalStatus needs Android 10
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE;
+    }
+
+    private void recordGameEvents(double t, List<StarGame.Event> events) {
+        for (StarGame.Event e : events) {
+            final String kind;
+            switch (e.type) {
+                case SPAWNED: kind = "spawn"; break;
+                case CAUGHT: kind = "caught"; break;
+                case CAUGHT_DEAD: kind = "caught-dead"; break;
+                default: kind = "missed"; break;
+            }
+            record(() -> recorder.star(e.t, kind, e.starId, e.x, e.y, e.points));
+        }
     }
 
     /** A recorder action that may throw IOException (lambda-friendly). */
@@ -326,5 +508,10 @@ public final class DribblePipeline {
         closeRecorder();
         if (detector != null) detector.close();
         detector = null;
+        poseExecutor.execute(() -> {
+            if (pose != null) pose.close();
+            pose = null;
+        });
+        poseExecutor.shutdown();
     }
 }
