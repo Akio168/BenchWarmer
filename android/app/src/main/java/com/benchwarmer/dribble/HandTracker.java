@@ -86,7 +86,15 @@ public final class HandTracker {
     /** The hand circles at time {@code t} (empty when no wrist was seen within holdSec). */
     public List<StarGame.Hand> hands(double t) {
         List<StarGame.Hand> out = new ArrayList<>(2);
-        for (Wrist w : wrists) {
+        for (StarGame.Hand h : slotted(t)) if (h != null) out.add(h);
+        return out;
+    }
+
+    /** The two hand circles by wrist: index 0 = left wrist, 1 = right wrist; null where that wrist is not tracked (or held out too long). */
+    public StarGame.Hand[] slotted(double t) {
+        StarGame.Hand[] out = new StarGame.Hand[2];
+        for (int i = 0; i < 2; i++) {
+            Wrist w = wrists[i];
             if (!w.has) continue;
             double age = t - w.t;
             if (age > cfg.holdSec) continue;
@@ -97,7 +105,7 @@ public final class HandTracker {
                 dx *= cfg.maxShift / len;
                 dy *= cfg.maxShift / len;
             }
-            out.add(new StarGame.Hand(w.x + dx, w.y + dy, cfg.handRadius));
+            out[i] = new StarGame.Hand(w.x + dx, w.y + dy, cfg.handRadius);
         }
         return out;
     }

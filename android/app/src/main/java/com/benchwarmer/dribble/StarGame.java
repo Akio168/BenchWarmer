@@ -95,12 +95,26 @@ public final class StarGame {
     private double startT, lastT, nextSpawnT;
     private int nextId, score, caught, missed;
     private double lastCatchT = Double.NaN, lastCatchX = Double.NaN, lastCatchY = Double.NaN, lastDeadCatchT = Double.NaN;
+    private double winXMin, winXMax, winYMin = 0.0, winYMax = 1.0;      // the part of the picture the player can SEE (default: all of it)
 
     /** @param aspect picture width / picture height of the upright analysis frame */
     public StarGame(StarGameConfig cfg, double aspect) {
         this.cfg = cfg;
         this.aspect = aspect;
         this.random = new Random(cfg.seed);
+        this.winXMax = aspect;
+    }
+
+    /**
+     * Limits the game to the part of the picture that is visible on the screen (the preview is a centre crop of the camera picture), in the same
+     * units as the rest of the game. Stars appear at the top edge of the window, are missed at its bottom edge, and fall at a speed that is a
+     * fraction of the WINDOW height per second. Call before {@link #start}.
+     */
+    public void setWindow(double xMin, double xMax, double yMin, double yMax) {
+        winXMin = xMin;
+        winXMax = xMax;
+        winYMin = yMin;
+        winYMax = yMax;
     }
 
     /** Begins a round at time {@code t} (seconds). Can be called again for a new round. */
@@ -193,7 +207,7 @@ public final class StarGame {
                     lastDeadCatchT = t;
                     events.add(new Event(EventType.CAUGHT_DEAD, s.id, t, s.x, s.y, 0));
                 }
-            } else if (s.y - s.radius > 1.0) {
+            } else if (s.y - s.radius > winYMax) {
                 it.remove();
                 missed++;
                 events.add(new Event(EventType.MISSED, s.id, t, s.x, s.y, 0));
@@ -203,9 +217,9 @@ public final class StarGame {
     }
 
     private Star spawn(int level) {
-        double x = aspect * (cfg.bandMin + random.nextDouble() * (cfg.bandMax - cfg.bandMin));
+        double x = winXMin + (winXMax - winXMin) * (cfg.bandMin + random.nextDouble() * (cfg.bandMax - cfg.bandMin));
         double r = radiusAt(level);
-        Star s = new Star(nextId++, x, -r, r, speedAt(level));
+        Star s = new Star(nextId++, x, winYMin - r, r, speedAt(level) * (winYMax - winYMin));
         stars.add(s);
         return s;
     }

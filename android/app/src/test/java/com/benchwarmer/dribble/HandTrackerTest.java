@@ -126,4 +126,26 @@ public class HandTrackerTest {
         double shift = Math.hypot(b.x - a.x, b.y - a.y);
         assertEquals("clamp must be active: shift should equal maxShift", new HandTracker.Config().maxShift, shift, 1e-6);
     }
+
+    @Test
+    public void slottedKeepsLeftAndRightInTheirOwnSlots() {
+        HandTracker h = new HandTracker(1.0);
+        h.update(1.0, pose(0.0, 0.0, 0f, 0.7, 0.6, 0.9f));         // only the RIGHT wrist is tracked
+        StarGame.Hand[] s = h.slotted(1.0);
+        assertEquals(2, s.length);
+        assertTrue("left slot must stay empty", s[0] == null);
+        assertEquals((1.0 - 0.7), s[1].x, 1e-6);
+        assertEquals(1, h.hands(1.0).size());                         // hands() still lists only the tracked ones
+    }
+
+    @Test
+    public void slottedLeftWristIsInSlotZero_andHeldOutHandsAreNull() {
+        HandTracker h = new HandTracker(1.0);
+        h.update(1.0, pose(0.3, 0.5, 0.9f, 0.7, 0.6, 0.9f));
+        StarGame.Hand[] s = h.slotted(1.0);
+        assertEquals(0.7, s[0].x, 1e-6);
+        assertEquals(0.3, s[1].x, 1e-6);
+        StarGame.Hand[] late = h.slotted(1.5);                        // past holdSec
+        assertTrue(late[0] == null && late[1] == null);
+    }
 }

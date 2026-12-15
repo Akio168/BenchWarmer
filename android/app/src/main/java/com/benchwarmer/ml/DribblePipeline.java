@@ -143,6 +143,7 @@ public final class DribblePipeline {
     private StarGame game;                                      // created on the first frame (needs the picture's aspect)
     private HandTracker handTracker;
     private double gameAspect = -1;
+    private volatile int viewWidth, viewHeight;                     // size of the preview on the screen (0 = unknown); set from the UI thread
     private final ExecutorService poseExecutor = Executors.newSingleThreadExecutor();    // MediaPipe lives on this thread only
     private PoseEstimator pose;                                 // created, used and closed on poseExecutor
     private volatile String poseStatus = "off";                 // "off" -> "loading" -> "ready" | "unavailable"
@@ -188,6 +189,12 @@ public final class DribblePipeline {
             Log.e(TAG, "Can't list assets", e);
         }
         return best;
+    }
+
+    /** UI thread: the size of the preview view in pixels. The game plays inside the part of the picture that this view really shows. */
+    public void setViewSize(int w, int h) {
+        viewWidth = w;
+        viewHeight = h;
     }
 
     /** UI thread: begin the countdown for a TIMED round of {@code seconds}. */
@@ -339,8 +346,12 @@ public final class DribblePipeline {
             double aspect = uw / (double) uh;
             if (game == null || Math.abs(aspect - gameAspect) > 1e-6) {
                 gameAspect = aspect;
+                gameConfig.seed = System.nanoTime();                // another star sequence every round (tests keep the fixed seed)
                 game = new StarGame(gameConfig, aspect);
-                handTracker = new HandTracker(aspect);
+                applyVisibleWindow(game, uw, uh);
+                HandTracker.Config hc = new HandTracker.Config();
+                hc.handRadius = gameConfig.handRadius;               // one source for the hand size
+                handTracker = new HandTracker(aspect, hc);
             }
             if (roundNow == DribbleRound.State.COUNTDOWN || roundNow == DribbleRound.State.RUNNING) stepPose(frame, rotation, timestampMs, t);
             if (roundNow == DribbleRound.State.RUNNING && before != DribbleRound.State.RUNNING) game.start(t);     // the run began now
@@ -384,6 +395,19 @@ public final class DribblePipeline {
                 poseStatus, t, round.elapsed(t));
     }
 
+    /**
+     * The preview is a centre crop of the 4:3 camera picture (fillCenter): scale = max(viewW/uw, viewH/uh). The game uses only the visible part,
+     * in picture-height units. x is mirrored in game space, but the window is symmetric about the centre, so the same numbers apply.
+     */
+    private void applyVisibleWindow(StarGame g, int uw, int uh) {
+        int vw = viewWidth, vh = viewHeight;
+        if (vw <= 0 || vh <= 0) return;                             // unknown: the whole picture
+        double scale = Math.max(vw / (double) uw, vh / (double) uh);
+        double visibleW = vw / scale, visibleH = vh / scale;       // in picture pixels
+        double offX = (uw - visibleW) / 2.0, offY = (uh - visibleH) / 2.0;
+        g.setWindow(offX / uh, (offX + visibleW) / uh, offY / uh, (offY + visibleH) / uh);
+    }
+
     private void resetGame() {
         game = null;                                               // a fresh game is created when the next Game round runs
         if (handTracker != null) handTracker.reset();
@@ -403,9 +427,9 @@ public final class DribblePipeline {
                     handTracker.update(poseSubmitT, r);
                     poseMs.add(pose.getLastInferenceMs());
                     final double ps = poseSubmitT;
-                    final List<StarGame.Hand> now = handTracker.hands(ps);
-                    record(() -> recorder.hands(ps, now.size() > 0 ? now.get(0).x : Double.NaN, now.size() > 0 ? now.get(0).y : Double.NaN,
-                            now.size() > 1 ? now.get(1).x : Double.NaN, now.size() > 1 ? now.get(1).y : Double.NaN));
+                    final StarGame.Hand[] now = handTracker.slotted(ps);       // [0] = left wrist, [1] = right wrist, null = not tracked
+                    record(() -> recorder.hands(ps, now[0] != null ? now[0].x : Double.NaN, now[0] != null ? now[0].y : Double.NaN,
+                            now[1] != null ? now[1].x : Double.NaN, now[1] != null ? now[1].y : Double.NaN));
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Pose run failed", e);
@@ -482,6 +506,7 @@ public final class DribblePipeline {
             recorderFile = "dribble_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".csv";
             recorder = new DetectionLog(new BufferedWriter(new FileWriter(new File(dir, recorderFile))), w, h,
                     modelAsset == null ? "none" : modelAsset, "front");
+            recorder.setup("mode=" + mode);                       // so a Game recording can be told apart in replay
             if (RECORD_FRAMES) {
                 try {
                     clips = new ClipSaver(new File(dir, recorderFile.replace(".csv", "_frames")), w, h);
