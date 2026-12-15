@@ -45,9 +45,13 @@ A green MAKE! or red MISS banner shows each verdict; the yellow box is the locke
 - **Block note**: free text saved in the recording ("centre 20 min, bank shots").
 - **Recordings**: every session writes `session_*.csv` (all detections, the app's verdicts, your corrections) and a `_frames` folder of clean pictures to `/sdcard/Android/data/com.benchwarmer/files/sessions/`. Pull with `adb pull`.
 
-### Dribble trainer (step 1)
-Lean the phone about 2 m in front of you, screen towards you (front camera, mirrored). Tap **30 s** or **60 s**: 3-2-1 countdown, then the count, dribbles per second and a green / red LIVE light.
-Recordings go to the same folder as `dribble_*.csv`, with clean pictures (about 3 per second) in `dribble_*_frames/` for later labelling and detector training. Not yet measured on the phone (see `docs/superpowers/plans/2026-12-06-dribble-trainer-step1.md`, Task 8).
+### Dribble trainer (three modes)
+Lean the phone about 2-3 m in front of you, screen towards you (front camera, mirrored). The start row has three modes:
+- **Timed**: tap **30 s** or **60 s**: 3-2-1 countdown, then the count, dribbles per second and a green / red LIVE light.
+- **Free**: no timer; the count runs until you tap **End**.
+- **Game**: a 60 s round with falling stars. Both hands are tracked (MediaPipe pose on the wrists), and a star caught with **either hand** scores 10 points. Stars only count while your dribble is live (green LIVE light); a star caught while the dribble is dead is removed without points and the screen says "keep dribbling". The speed goes up and a new level starts every 15 s. Your best Game score is kept on the phone.
+
+Recordings go to the same folder as `dribble_*.csv` (the Game rounds also write `#hands` and `#star` lines), with clean pictures (about 3 per second) in `dribble_*_frames/` for later labelling and detector training. The dribble counter passed its first live test (60 s round within 5 % of the own count, 13-16 FPS). Game mode, the Free and Game layouts, pose speed and heat are not measured yet (see `docs/benchmarks.md`, "2026-12-16 - dribble game").
 
 ## How it works
 
