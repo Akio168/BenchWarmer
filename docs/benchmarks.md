@@ -167,3 +167,12 @@ Benefit (offline, docs/roi_test_2026-12-06.md): ball found in 56 % instead of 34
 - Ball found by the new model at score >= 0.30: 77 % / 83 % of frames (old v1 detector on the 12-14 rounds: 23-36 %); colour blob present in 53 % of frames; either 88 % / 87 %.
 - Counts (developer's own count 112 for the 211935 round): app 106 (-5.4 %); replay with the YOLO detections only 104, with the colour finder 106; second round 211811: 129 live, 123 YOLO only (own count not given). Old detector on a comparable round (12-14 185058): 9 of the real 95.
 - Heat/thermal not measured for this model.
+
+## 2026-12-16 - dribble game (Game mode): NOT MEASURED YET
+Built and installed; no numbers yet. Nothing in this section is measured. To measure on the Redmi Note 13 4G (phone unlocked, cool at start, 60 s rounds about 3 m from the phone, both hands free):
+- FPS in Game mode (top line of the screen). Pass bar: >= 10 FPS, as relaxed for shot mode (the Timed dribble bar was 12).
+- Pose ms per run ("pose ... ms" on the top line) and the effective every-N frame rate (2nd frame; 3rd when thermal severe).
+- Thermal state after 60 s of Game mode.
+- Wrist-tracked share of frames while dribbling (frames with both hand circles from pose). Pass bar: >= 80 %.
+- Catch latency feel: a star put on the hand is caught within about 0.3 s in 9 of 10 tries, with either hand.
+- Dribble count in Game mode vs a Timed round of the same length (from `dribble_*.csv`).
