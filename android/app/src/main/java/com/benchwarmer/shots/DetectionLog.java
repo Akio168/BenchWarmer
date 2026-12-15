@@ -103,6 +103,21 @@ public final class DetectionLog implements Closeable {
         out.write(String.format(Locale.US, "#bounce,%.3f\n", t));
     }
 
+    /** Dribble game: where the two hand circles were at time {@code t} (picture-height units, mirrored x); NaN = not tracked (empty field). */
+    public void hands(double t, double lx, double ly, double rx, double ry) throws IOException {
+        out.write(String.format(Locale.US, "#hands,%.3f,%s,%s,%s,%s\n", t, num(lx), num(ly), num(rx), num(ry)));
+    }
+
+    /** Dribble game: a star event ("spawn", "caught", "caught-dead", "missed") with the star's id, position and the points it gave. */
+    public void star(double t, String kind, int starId, double x, double y, int points) throws IOException {
+        out.write(String.format(Locale.US, "#star,%.3f,%s,%d,%.4f,%.4f,%d\n", t, kind, starId, x, y, points));
+    }
+
+    /** A number for a CSV field: empty when NaN (= not tracked). */
+    private static String num(double v) {
+        return Double.isNaN(v) ? "" : String.format(Locale.US, "%.4f", v);
+    }
+
     /** Records where on the court the shot with this attempt time was taken from (metres, basket at the origin). */
     public void shotPosition(double attemptTime, double x, double y) throws IOException {
         out.write(String.format(Locale.US, "#shotpos,%.3f,%.2f,%.2f\n", attemptTime, x, y));
