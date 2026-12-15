@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,6 +24,8 @@ import androidx.core.view.WindowInsetsCompat;
 import com.benchwarmer.camera.CameraSession;
 import com.benchwarmer.camera.FpsCounter;
 import com.benchwarmer.camera.FrameConverter;
+import com.benchwarmer.data.GameScoreStore;
+import com.benchwarmer.dribble.DribbleMode;
 import com.benchwarmer.dribble.DribbleRound;
 import com.benchwarmer.ml.DribblePipeline;
 import com.benchwarmer.ui.DribbleOverlayView;
@@ -39,6 +42,10 @@ public class DribbleActivity extends AppCompatActivity {
     private DribbleOverlayView overlayView;
     private TextView statusText;
     private Button start30Button, start60Button;
+    private Button modeTimedButton, modeFreeButton, modeGameButton, stopButton;
+    private DribbleMode selectedMode = DribbleMode.TIMED;
+    private GameScoreStore scoreStore;
+    private boolean scoreSubmitted;                       // the finished Game round's score was already stored
     private volatile DribbleRound.State lastState = DribbleRound.State.READY;      // set on the UI thread from every frame result
     private CameraSession cameraSession;
     private DribblePipeline pipeline;
@@ -79,9 +86,25 @@ public class DribbleActivity extends AppCompatActivity {
 
         start30Button = findViewById(R.id.start30);
         start60Button = findViewById(R.id.start60);
-        start30Button.setOnClickListener(v -> pipeline.startRound(30));
+        scoreStore = new GameScoreStore(this);
+        overlayView.setBestScore(scoreStore.best());
+        stopButton = findViewById(R.id.stopRound);
+        modeTimedButton = findViewById(R.id.modeTimed);
+        modeFreeButton = findViewById(R.id.modeFree);
+        modeGameButton = findViewById(R.id.modeGame);
+        modeTimedButton.setOnClickListener(v -> selectMode(DribbleMode.TIMED));
+        modeFreeButton.setOnClickListener(v -> selectMode(DribbleMode.FREE));
+        modeGameButton.setOnClickListener(v -> selectMode(DribbleMode.GAME));
+        start30Button.setOnClickListener(v -> {
+            scoreSubmitted = false;
+            overlayView.setNewBest(false);
+            if (selectedMode == DribbleMode.TIMED) pipeline.startRound(30);
+            else if (selectedMode == DribbleMode.FREE) pipeline.startFree();
+            else pipeline.startGame();
+        });
         start60Button.setOnClickListener(v -> pipeline.startRound(60));
-        findViewById(R.id.stopRound).setOnClickListener(v -> pipeline.stopRound());
+        stopButton.setOnClickListener(v -> pipeline.stopRound());
+        selectMode(DribbleMode.TIMED);
         // Home = the start screen. Not during a countdown or a running round: a stray tap must not end it.
         findViewById(R.id.homeButton).setOnClickListener(v -> {
             if (lastState == DribbleRound.State.COUNTDOWN || lastState == DribbleRound.State.RUNNING) {
@@ -95,6 +118,34 @@ public class DribbleActivity extends AppCompatActivity {
             startCamera();
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    /** Switches the screen to a mode: the button labels, which buttons exist, and (for Game) starts loading the pose model. */
+    private void selectMode(DribbleMode mode) {
+        if (lastState == DribbleRound.State.COUNTDOWN || lastState == DribbleRound.State.RUNNING) return;     // not during a round
+        selectedMode = mode;
+        overlayView.setSelectedMode(mode);
+        modeTimedButton.setAlpha(mode == DribbleMode.TIMED ? 1f : 0.5f);
+        modeFreeButton.setAlpha(mode == DribbleMode.FREE ? 1f : 0.5f);
+        modeGameButton.setAlpha(mode == DribbleMode.GAME ? 1f : 0.5f);
+        switch (mode) {
+            case TIMED:
+                start30Button.setText("30 s");
+                start60Button.setVisibility(View.VISIBLE);
+                stopButton.setText("Stop");
+                break;
+            case FREE:
+                start30Button.setText("Start");
+                start60Button.setVisibility(View.GONE);
+                stopButton.setText("End");
+                break;
+            case GAME:
+                start30Button.setText("Play");
+                start60Button.setVisibility(View.GONE);
+                stopButton.setText("Stop");
+                pipeline.prepareGame();
+                break;
         }
     }
 
@@ -118,8 +169,18 @@ public class DribbleActivity extends AppCompatActivity {
                 // The start buttons only look pressable when a new round may begin (the pipeline ignores a Start otherwise).
                 lastState = result.state;
                 boolean canStart = result.state == DribbleRound.State.READY || result.state == DribbleRound.State.DONE;
-                start30Button.setEnabled(canStart);
+                boolean gameReady = "ready".equals(result.poseStatus);
+                start30Button.setEnabled(canStart && (selectedMode != DribbleMode.GAME || gameReady));
                 start60Button.setEnabled(canStart);
+                modeTimedButton.setEnabled(canStart);
+                modeFreeButton.setEnabled(canStart);
+                modeGameButton.setEnabled(canStart && !"unavailable".equals(result.poseStatus));
+                overlayView.setPoseStatus(result.poseStatus);
+                if (result.mode == DribbleMode.GAME && result.state == DribbleRound.State.DONE && result.game != null && !scoreSubmitted) {
+                    scoreSubmitted = true;
+                    overlayView.setNewBest(scoreStore.submit(result.game.score));
+                    overlayView.setBestScore(scoreStore.best());
+                }
             });
         } catch (RuntimeException e) {
             Log.e(TAG, "Frame analysis failed", e);

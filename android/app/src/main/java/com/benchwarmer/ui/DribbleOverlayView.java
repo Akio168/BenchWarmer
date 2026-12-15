@@ -4,11 +4,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
+import com.benchwarmer.dribble.DribbleMode;
 import com.benchwarmer.dribble.DribbleRound;
+import com.benchwarmer.dribble.StarGame;
 import com.benchwarmer.ml.DribblePipeline;
 
 import java.util.Locale;
@@ -28,6 +31,14 @@ public class DribbleOverlayView extends View {
     private final Paint smallPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint starEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint handPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path starPath = new Path();
+    private volatile DribbleMode selectedMode = DribbleMode.TIMED;
+    private volatile int bestScore;
+    private volatile boolean newBest;
+    private volatile String poseStatus = "off";
     private final float dp;
     private volatile DribblePipeline.FrameResult result;
 
@@ -46,6 +57,13 @@ public class DribbleOverlayView extends View {
         markerPaint.setStyle(Paint.Style.STROKE);
         markerPaint.setStrokeWidth(4 * dp);
         markerPaint.setColor(Color.rgb(255, 160, 40));
+        starPaint.setColor(Color.rgb(255, 214, 10));
+        starEdgePaint.setStyle(Paint.Style.STROKE);
+        starEdgePaint.setStrokeWidth(3 * dp);
+        starEdgePaint.setColor(Color.rgb(255, 140, 0));
+        handPaint.setStyle(Paint.Style.STROKE);
+        handPaint.setStrokeWidth(4 * dp);
+        handPaint.setColor(Color.rgb(80, 220, 255));
     }
 
     /** Called from the UI thread with the newest result. */
@@ -53,6 +71,11 @@ public class DribbleOverlayView extends View {
         result = r;
         invalidate();
     }
+
+    public void setSelectedMode(DribbleMode m) { selectedMode = m; invalidate(); }
+    public void setBestScore(int s) { bestScore = s; invalidate(); }
+    public void setNewBest(boolean b) { newBest = b; invalidate(); }
+    public void setPoseStatus(String s) { poseStatus = s; invalidate(); }
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -79,24 +102,95 @@ public class DribbleOverlayView extends View {
             smallPaint.setTextAlign(Paint.Align.CENTER);
         }
 
+        boolean game = r.mode == DribbleMode.GAME;
+        boolean free = r.mode == DribbleMode.FREE;
         switch (r.state) {
             case READY:
-                drawFitted(canvas, "Stand back, ball in view", cx, h * 0.35f, midPaint);
-                drawFitted(canvas, "Tap a start button", cx, h * 0.35f + 52 * dp, smallPaint);
+                drawFitted(canvas, selectedMode == DribbleMode.GAME ? "Catch the stars" : "Stand back, ball in view", cx, h * 0.35f, midPaint);
+                String hint = selectedMode == DribbleMode.GAME
+                        ? ("loading".equals(poseStatus) ? "Loading hand tracking..." : "unavailable".equals(poseStatus) ? "Hand tracking unavailable"
+                        : "Keep dribbling, touch stars with either hand. Best " + bestScore)
+                        : selectedMode == DribbleMode.FREE ? "Tap Start, tap End when you are done" : "Tap a start button";
+                drawFitted(canvas, hint, cx, h * 0.35f + 52 * dp, smallPaint);
                 break;
             case COUNTDOWN:
                 drawFitted(canvas, String.format(Locale.US, "%.0f", r.secondsLeft), cx, h * 0.5f, bigPaint);
                 break;
             case RUNNING:
-                drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+                if (game) {
+                    drawGame(canvas, r, w, h, cx);
+                } else if (free) {
+                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                    drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
+                    drawFitted(canvas, formatTime(r.elapsedSec), w - 80 * dp, 80 * dp, midPaint);
+                } else {
+                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                    drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
+                    drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+                }
                 break;
             case DONE:
-                drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                drawFitted(canvas, String.format(Locale.US, "dribbles - %.1f per second", r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
+                if (game && r.game != null) {
+                    drawFitted(canvas, String.valueOf(r.game.score), cx, h * 0.38f, bigPaint);
+                    drawFitted(canvas, String.format(Locale.US, "points - %d stars caught, %d missed", r.game.caught, r.game.missed), cx, h * 0.38f + 56 * dp, midPaint);
+                    drawFitted(canvas, newBest ? "New best!" : "Best " + bestScore, cx, h * 0.38f + 104 * dp, midPaint);
+                    drawFitted(canvas, String.format(Locale.US, "%d dribbles", r.count), cx, h * 0.38f + 148 * dp, smallPaint);
+                } else if (free) {
+                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                    drawFitted(canvas, String.format(Locale.US, "dribbles in %s - %.1f per second", formatTime(r.elapsedSec), r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
+                } else {
+                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
+                    drawFitted(canvas, String.format(Locale.US, "dribbles - %.1f per second", r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
+                }
                 break;
         }
+    }
+
+    private static String formatTime(double seconds) {
+        int s = (int) Math.round(seconds);
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    /** Game round: stars, hand circles, score, level, time and a hint when the dribble is dead. Game coordinates are already in display space. */
+    private void drawGame(Canvas canvas, DribblePipeline.FrameResult r, float w, float h, float cx) {
+        float scale = Math.max(w / r.frameWidth, h / r.frameHeight);
+        float offX = (w - r.frameWidth * scale) / 2f, offY = (h - r.frameHeight * scale) / 2f;
+        float unit = r.frameHeight * scale;                       // one picture height in pixels
+        StarGame.Snapshot g = r.game;
+        if (g != null) {
+            for (int i = 0; i < g.starX.length; i++) {
+                drawStar(canvas, offX + (float) g.starX[i] * unit, offY + (float) g.starY[i] * unit, (float) g.starRadius[i] * unit, r.live);
+            }
+            if (!Double.isNaN(g.lastCatchT) && r.timeSec - g.lastCatchT < 0.5) {            // "+10" rises where the star was caught
+                float rise = (float) (r.timeSec - g.lastCatchT) * 80 * dp;
+                drawFitted(canvas, "+10", offX + (float) g.lastCatchX * unit, offY + (float) g.lastCatchY * unit - rise, midPaint);
+            }
+            drawFitted(canvas, String.valueOf(g.score), cx, h * 0.18f, bigPaint);
+            drawFitted(canvas, String.format(Locale.US, "level %d - %d dribbles", g.level + 1, r.count), cx, h * 0.18f + 52 * dp, smallPaint);
+            if (!r.live || (!Double.isNaN(g.lastDeadCatchT) && r.timeSec - g.lastDeadCatchT < 0.8)) {
+                drawFitted(canvas, "keep dribbling!", cx, h * 0.62f, midPaint);
+            }
+        }
+        for (StarGame.Hand hand : r.hands) {
+            canvas.drawCircle(offX + (float) hand.x * unit, offY + (float) hand.y * unit, (float) hand.radius * unit, handPaint);
+        }
+        drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+    }
+
+    /** A five-point star; grey while the dribble is dead (it would score nothing). */
+    private void drawStar(Canvas canvas, float x, float y, float radius, boolean live) {
+        starPath.reset();
+        for (int i = 0; i < 10; i++) {
+            double angle = -Math.PI / 2 + i * Math.PI / 5;
+            float rr = (i % 2 == 0) ? radius : radius * 0.45f;
+            float px = x + (float) Math.cos(angle) * rr, py = y + (float) Math.sin(angle) * rr;
+            if (i == 0) starPath.moveTo(px, py);
+            else starPath.lineTo(px, py);
+        }
+        starPath.close();
+        starPaint.setColor(live ? Color.rgb(255, 214, 10) : Color.rgb(150, 150, 150));
+        canvas.drawPath(starPath, starPaint);
+        canvas.drawPath(starPath, starEdgePaint);
     }
 
     /**
