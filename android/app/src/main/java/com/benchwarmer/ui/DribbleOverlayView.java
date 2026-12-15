@@ -108,8 +108,9 @@ public class DribbleOverlayView extends View {
             case READY:
                 drawFitted(canvas, selectedMode == DribbleMode.GAME ? "Catch the stars" : "Stand back, ball in view", cx, h * 0.35f, midPaint);
                 String hint = selectedMode == DribbleMode.GAME
-                        ? ("loading".equals(poseStatus) ? "Loading hand tracking..." : "unavailable".equals(poseStatus) ? "Hand tracking unavailable"
-                        : "Keep dribbling, touch stars with either hand. Best " + bestScore)
+                        ? ("unavailable".equals(poseStatus) ? "Hand tracking unavailable"
+                        : "ready".equals(poseStatus) ? "Keep dribbling, touch stars with either hand. Best " + bestScore
+                        : "Loading hand tracking...")
                         : selectedMode == DribbleMode.FREE ? "Tap Start, tap End when you are done" : "Tap a start button";
                 drawFitted(canvas, hint, cx, h * 0.35f + 52 * dp, smallPaint);
                 break;

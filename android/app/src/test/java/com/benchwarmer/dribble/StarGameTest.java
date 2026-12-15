@@ -184,4 +184,67 @@ public class StarGameTest {
             }
         }
     }
+
+    // ---- the visible window (the screen shows only part of the camera picture) ----
+
+    @Test
+    public void windowStars_spawnInsideTheWindowInX_andAtTopOfTheWindow() {
+        StarGameConfig cfg = new StarGameConfig();
+        StarGame g = new StarGame(cfg, 1.0);
+        g.setWindow(0.3, 0.7, 0.2, 0.8);
+        g.start(0.0);
+        double r = g.radiusAt(0);
+        int seen = 0;
+        for (int i = 0; i < 40; i++) {
+            cfg.seed = 100 + i;                                        // another seed each round
+            g.start(0.0);
+            g.update(cfg.firstSpawnDelay + 1e-6, NO_HANDS, true);       // the first star spawns now, has not moved yet
+            StarGame.Snapshot s = g.snapshot(0.6);
+            assertEquals(1, s.starX.length);
+            assertTrue("x " + s.starX[0], s.starX[0] >= 0.3 + 0.4 * cfg.bandMin - 1e-9 && s.starX[0] <= 0.3 + 0.4 * cfg.bandMax + 1e-9);
+            assertEquals(0.2 - r, s.starY[0], 1e-9);
+            seen++;
+        }
+        assertEquals(40, seen);
+    }
+
+    @Test
+    public void windowStar_isMissedWhenItLeavesTheBottomOfTheWindow() {
+        StarGameConfig cfg = new StarGameConfig();
+        StarGame g = new StarGame(cfg, 1.0);
+        g.setWindow(0.0, 1.0, 0.25, 0.75);
+        g.start(0.0);
+        double r = g.radiusAt(0);
+        double t = 0.0;
+        double missedAtY = Double.NaN;
+        while (t < 5.0 && Double.isNaN(missedAtY)) {
+            t += 0.05;
+            for (StarGame.Event e : g.update(t, NO_HANDS, true)) if (e.type == StarGame.EventType.MISSED) missedAtY = e.y;
+        }
+        assertFalse("a star must be missed", Double.isNaN(missedAtY));
+        assertTrue("missed at " + missedAtY, missedAtY - r > 0.75 && missedAtY - r < 0.75 + 0.05);
+    }
+
+    @Test
+    public void windowStar_crossesAHalfHeightWindowInTheSameTimeAsTheFullPicture() {
+        // fall speed is a fraction of the WINDOW height per second
+        StarGameConfig cfg = new StarGameConfig();
+        StarGame full = new StarGame(cfg, 1.0);
+        StarGame half = new StarGame(cfg, 1.0);
+        half.setWindow(0.0, 1.0, 0.25, 0.75);
+        full.start(0.0);
+        half.start(0.0);
+        double r = full.radiusAt(0);
+        double t0 = cfg.firstSpawnDelay;
+        full.update(t0 + 1e-6, NO_HANDS, true);
+        half.update(t0 + 1e-6, NO_HANDS, true);
+        for (double t = t0 + 0.05; t <= t0 + 1.0 + 1e-9; t += 0.05) {
+            full.update(t, NO_HANDS, true);
+            half.update(t, NO_HANDS, true);
+        }
+        StarGame.Snapshot a = full.snapshot(t0 + 1.0), b = half.snapshot(t0 + 1.0);
+        double fractionFull = (a.starY[0] + r - 0.0) / 1.0;
+        double fractionHalf = (b.starY[0] + r - 0.25) / 0.5;
+        assertEquals(fractionFull, fractionHalf, 0.01);
+    }
 }

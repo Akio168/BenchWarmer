@@ -96,8 +96,6 @@ public class DribbleActivity extends AppCompatActivity {
         modeFreeButton.setOnClickListener(v -> selectMode(DribbleMode.FREE));
         modeGameButton.setOnClickListener(v -> selectMode(DribbleMode.GAME));
         start30Button.setOnClickListener(v -> {
-            scoreSubmitted = false;
-            overlayView.setNewBest(false);
             if (selectedMode == DribbleMode.TIMED) pipeline.startRound(30);
             else if (selectedMode == DribbleMode.FREE) pipeline.startFree();
             else pipeline.startGame();
@@ -105,6 +103,10 @@ public class DribbleActivity extends AppCompatActivity {
         start60Button.setOnClickListener(v -> pipeline.startRound(60));
         stopButton.setOnClickListener(v -> pipeline.stopRound());
         selectMode(DribbleMode.TIMED);
+        updateGameButton();
+        // The game plays inside the part of the picture the preview shows: tell the pipeline the preview size.
+        previewView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> pipeline.setViewSize(r - l, b - t));
+        previewView.post(() -> pipeline.setViewSize(previewView.getWidth(), previewView.getHeight()));
         // Home = the start screen. Not during a countdown or a running round: a stray tap must not end it.
         findViewById(R.id.homeButton).setOnClickListener(v -> {
             if (lastState == DribbleRound.State.COUNTDOWN || lastState == DribbleRound.State.RUNNING) {
@@ -149,6 +151,12 @@ public class DribbleActivity extends AppCompatActivity {
         }
     }
 
+    /** "Game (best N)" when there is a best score, else "Game". */
+    private void updateGameButton() {
+        int best = scoreStore.best();
+        modeGameButton.setText(best > 0 ? "Game (best " + best + ")" : "Game");
+    }
+
     private void startCamera() {
         statusText.setText("Loading the ball model...");
         cameraSession.start(this, previewView, this::analyzeFrame, true);          // true = front camera
@@ -176,10 +184,16 @@ public class DribbleActivity extends AppCompatActivity {
                 modeFreeButton.setEnabled(canStart);
                 modeGameButton.setEnabled(canStart && !"unavailable".equals(result.poseStatus));
                 overlayView.setPoseStatus(result.poseStatus);
+                // A new round really started: allow its score to be stored (not reset on the tap, the frame in flight may still be the old DONE).
+                if (result.state == DribbleRound.State.COUNTDOWN || result.state == DribbleRound.State.RUNNING) {
+                    scoreSubmitted = false;
+                    overlayView.setNewBest(false);
+                }
                 if (result.mode == DribbleMode.GAME && result.state == DribbleRound.State.DONE && result.game != null && !scoreSubmitted) {
                     scoreSubmitted = true;
                     overlayView.setNewBest(scoreStore.submit(result.game.score));
                     overlayView.setBestScore(scoreStore.best());
+                    updateGameButton();
                 }
             });
         } catch (RuntimeException e) {
