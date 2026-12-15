@@ -160,3 +160,10 @@ progress, every 3rd frame otherwise. Phone cool (thermal OK), 1280x960, pose off
 The crop run costs ~50 ms (the same as the main pass). In real use it runs on about a third of the frames between shots and on every frame during a shot, so the
 average should land around 11 FPS with dips to ~8-9 FPS while a shot is in flight (estimate, not measured on court). Heat over 20 minutes not measured.
 Benefit (offline, docs/roi_test_2026-12-06.md): ball found in 56 % instead of 34 % of the flight frames.
+
+## 2026-12-15 — dribble detector v1 (`yolo26n_320_ballrim_dribble_v1_int8`) + colour finder, live on the phone
+- Model: yolo26n, input 320x320, INT8, LiteRT (same network as the shot detector, fine-tuned on blurred dribble frames); front camera 640x480, dribble screen only; colour finder (`dribble/ColorBallFinder`) every frame on a 160 px copy.
+- Phone (Redmi Note 13 4G), live HUD during two 60 s rounds (`dribble_20261215_211811`, `..._211935`): ball model **52-59 ms/frame**, colour finder **4.7-5.0 ms**, **13-16 FPS** (replay of the recordings: 15.4 / 15.0 FPS over the whole recording). Pass bar >= 12 FPS: met.
+- Ball found by the new model at score >= 0.30: 77 % / 83 % of frames (old v1 detector on the 12-14 rounds: 23-36 %); colour blob present in 53 % of frames; either 88 % / 87 %.
+- Counts (developer's own count 112 for the 211935 round): app 106 (-5.4 %); replay with the YOLO detections only 104, with the colour finder 106; second round 211811: 129 live, 123 YOLO only (own count not given). Old detector on a comparable round (12-14 185058): 9 of the real 95.
+- Heat/thermal not measured for this model.
