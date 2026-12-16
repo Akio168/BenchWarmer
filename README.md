@@ -1,97 +1,322 @@
-# BenchWarmer
+<div align="center">
 
-On-device basketball training app for Android. All computer vision runs locally on the phone (no server, no network needed):
+# 🏀 BenchWarmer
 
-- **Shot tracker**: live make / miss detection and accuracy
-- **Shot map**: top-down half-court chart of where each shot was taken, with zone statistics
-- **Dribble trainer**: counts your dribbles in a timed round with a front-camera view (step 1; hand targets come next)
+**An on-device AI basketball trainer for Android.**
+Shot tracking, shot maps and a dribble game: the phone's camera watches you, a computer-vision model runs **locally on the phone**, and nothing ever leaves the device.
 
-Target device: Redmi Note 13 4G (Snapdragon 685, Adreno 610). Java only. A learning project: the code comments explain the Java / Android parts.
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Android%208%2B-3DDC84?logo=android&logoColor=white)
+![Language](https://img.shields.io/badge/app-Java-orange?logo=openjdk&logoColor=white)
+![Inference](https://img.shields.io/badge/inference-100%25%20on--device-blue)
+![Models](https://img.shields.io/badge/models-YOLO26n%20INT8%20%C2%B7%20MediaPipe%20Pose-purple)
+![Tests](https://img.shields.io/badge/unit%20tests-282-brightgreen)
 
-## Status (2026-12-06)
+[Features](#-features) · [Status](#-status-and-measured-results) · [Architecture](#-architecture) · [Getting started](#-getting-started) · [Evaluation](#-how-it-is-evaluated) · [Roadmap](#-roadmap) · [License](#-license-and-third-party-notices)
 
-| Phase | What | Status |
+</div>
+
+---
+
+## ✨ Features
+
+| | Mode | What it does |
 |---|---|---|
-| 0-1 | Setup, edge-AI proof (YOLO nano + MediaPipe on the phone) | Done |
-| 2 | Ball / rim detector (own YOLO, trained in Colab) | v1 done and in use; v2 (adds `person`) is used only for finding people; retraining on own court frames is next |
-| 3 | Shot tracker | **Works live.** Measured on two real court sessions (below). Centre-camera ball visibility is the weak spot |
-| 4 | Shot map | Screens, court calibration and shot positions built; positions are recorded in real sessions; map accuracy on a real court not measured yet |
-| 5 | Dribble trainer | **Step 1 built** (counter, start screen); phone trials pending |
-| 6 | Polish (history, settings, heat) | Partly: new UI, icons, block notes; no history screen yet |
+| 🎯 | **Shot tracker** | Detects every shot attempt and decides **make or miss** in real time, with a live score card (makes / attempts, %, streak, last shots). Works from a **sideline**, **behind** or **centre (half-court)** camera. |
+| 🗺️ | **Shot map** | Calibrate the court once (tap known floor points), then every shot is placed on a top-down half court (FIBA / NBA) with per-zone percentages. |
+| ⛹️ | **Dribble trainer** | Counts your dribbles with the front camera in three modes: **Timed** (30 / 60 s), **Free** (no timer) and **Game**, a 60 s round where falling stars are caught with either hand while the dribble stays live. |
 
-### Real court results (2026-12-05, labelled by hand: `docs/real_sessions_2026-12-05.md`)
+Built for a **mid-range phone** (Redmi Note 13 4G, Snapdragon 685): every model and pipeline choice was benchmarked on that device, and everything runs offline.
 
-| camera | counted | not real shots | rules right | right after "Fix last" taps |
+---
+
+## 📊 Status and measured results
+
+> Numbers come from labelled real sessions replayed through the app's own code (see [How it is evaluated](#-how-it-is-evaluated)). One player, one court: treat them as a development benchmark, not a guarantee.
+
+| Area | State | Evidence |
+|---|---|---|
+| Ball + rim detector | ✅ in the app | YOLO26n INT8 320 px: ball mAP50 ≈ 0.82, rim ≈ 0.99 on a public test set |
+| Shot tracker, sideline / behind camera | ✅ works live | **≈ 90 %** of 256 real shots called correctly (4 labelled sessions); newest session 87 % (71 / 82) |
+| Shot tracker, centre camera | 🟡 works, weaker | ≈ 74 % of 151 real shots: the ball is tiny and often hidden at half-court |
+| Shot map | 🟡 built, positions work | calibration from any visible floor landmarks; accuracy not yet measured on a real court |
+| Dribble counter | ✅ passed its live test | 106 counted vs 112 real in a 60 s round (−5.4 %) at 13–16 FPS |
+| Dribble game (Free + Star game) | 🟡 built and unit-tested | **not yet verified on the phone** (layout, feel, FPS, heat) |
+| Performance | 🟡 hardware-limited | 11–16 FPS; the phone reaches Android's "severe" thermal state in a long session (accepted, see [Roadmap](#-roadmap)) |
+
+<details>
+<summary><b>Per-camera detail of the shot tracker</b></summary>
+
+| Camera | Real shots | Rules alone | **Shipped decision** | Notes |
 |---|---|---|---|---|
-| centre (half court) | 107 | 5 | 68 % of 102 | 84 % |
-| sideline | 66 | 7 | 88 % of 59 | 92 % |
+| Sideline / behind (4 sessions) | 256 | 86 % | **90 %** | a trained model overrules the rules on disagreement; rim-bounce guard; non-shots dropped |
+| Centre (4 sessions) | 151 | 74 % | **74 %** | rules decide alone; a crop pass looks again at the ball around the hoop |
 
-At the centre camera the ball is tiny and often hidden; most errors were "ball lost near the rim, counted as a miss".
-Since then: centre rule (ball lost near the rim counts as a make) and a second, native-resolution look at the ball around the rim
-(offline test: ball found in 56 % instead of 34 % of the flight frames). Both still need a new court session to be confirmed.
+Known limits: from one camera a ball in front of or behind the rim looks like a make (depth is not in the picture), and rim bounce-outs are the main source of fake makes.
+</details>
 
-## Using the app
+---
 
-The app opens on a **start screen** with a card for each mode: **Shot tracker** or **Dribble trainer**.
-To switch mode later: in the shot tracker use **☰ → Switch mode**, in the dribble trainer tap **Home** (top right; not while a round is running). Back also returns to the start screen.
+## 🧠 Architecture
 
-### Shot tracker
-Put the phone on a tripod (landscape) so the rim and the shooter are in view. Top-right: makes / attempts, percentage, streak and the last shots.
-A green MAKE! or red MISS banner shows each verdict; the yellow box is the locked rim, the orange line the ball's path.
-- **Fix last** (bottom right): tap = flip make / miss of the last shot, hold = "that was not a shot". Corrections are saved with the recording.
-- **☰ menu** (top left): Fix last, not a shot, End session (summary), Shot map, Calibrate court, Block note, Settings.
-- **Settings**: camera position (behind / sideline / centre; saved in the recording and used by the rules), picture size (640 / 1280), court calibration and court type (FIBA / old FIBA / NBA), detector and pose switches for benchmarking.
-- **Calibrate court**: frame the court, press the round camera button, tap four key corners (or any landmarks you can see) on the frozen picture, check that the green lines sit on the real court lines.
-- **Block note**: free text saved in the recording ("centre 20 min, bank shots").
-- **Recordings**: every session writes `session_*.csv` (all detections, the app's verdicts, your corrections) and a `_frames` folder of clean pictures to `/sdcard/Android/data/com.benchwarmer/files/sessions/`. Pull with `adb pull`.
+### System overview
 
-### Dribble trainer (three modes)
-Lean the phone about 2-3 m in front of you, screen towards you (front camera, mirrored). The start row has three modes:
-- **Timed**: tap **30 s** or **60 s**: 3-2-1 countdown, then the count, dribbles per second and a green / red LIVE light.
-- **Free**: no timer; the count runs until you tap **End**.
-- **Game**: a 60 s round with falling stars. Both hands are tracked (MediaPipe pose on the wrists), and a star caught with **either hand** scores 10 points. Stars only count while your dribble is live (green LIVE light); a star caught while the dribble is dead is removed without points and the screen says "keep dribbling". The speed goes up and a new level starts every 15 s. Your best Game score is kept on the phone.
+```mermaid
+flowchart TB
+    subgraph PHONE["Android phone - 100 % on-device, no network"]
+        CAM["CameraX ImageAnalysis<br/>YUV frames, KEEP_ONLY_LATEST"] --> MODE{"Screen"}
 
-Recordings go to the same folder as `dribble_*.csv` (the Game rounds also write `#hands` and `#star` lines), with clean pictures (about 3 per second) in `dribble_*_frames/` for later labelling and detector training. The dribble counter passed its first live test (60 s round within 5 % of the own count, 13-16 FPS). Game mode, the Free and Game layouts, pose speed and heat are not measured yet (see `docs/benchmarks.md`, "2026-12-16 - dribble game").
+        MODE -->|Shot tracker| VP["VisionPipeline<br/>(analysis thread)"]
+        MODE -->|Dribble trainer| DP["DribblePipeline<br/>(analysis thread)"]
 
-## How it works
+        VP --> YOLOS["YOLO26n INT8<br/>ball + rim<br/>(LiteRT)"]
+        VP --> ROI["Rim-crop pass<br/>(centre camera only)"]
+        VP --> PERSON["Person detector<br/>~3 Hz, only when needed"]
+        YOLOS --> SS["ShotSession<br/>plain Java"]
+        ROI --> SS
+        PERSON --> LOC["ShotLocator<br/>feet position"]
+        SS --> UI1["Score card + overlay"]
+        SS --> MAP["Shot map"]
+        LOC --> MAP
+        SS --> REC1[("Session recorder<br/>CSV + clean JPEGs")]
 
-- **Detectors** (YOLO nano, INT8, LiteRT): v1 finds the ball and rim every frame (about 13-16 FPS alone). A second model (v2, 256 px) finds people about 3 times a second, only when needed (court calibration or pose on).
-  With the camera at the centre, a second pass on a native-resolution crop around the rim looks for the ball again.
-- **Tracking and rules** (plain Java, unit-tested): Kalman ball tracker, locked rim with camera-shake compensation, a state machine for attempt / make / miss (rolled-in, bank shots, swishes hidden by the net).
-  A trained make / miss model (from simulation) runs in the background only; the rules decide.
-- **Shot map:** homography from the tapped landmarks, the shooter's feet before the jump, zones (paint, mid-range, 3-pt, corners).
-- **Pose** (optional, experimental): MediaPipe lite, or a 17-point YOLO pose model on a crop around the shooter. Both are about 65-90 ms per run on this phone, so pose is off by default.
-- **Simulator:** a 3D shot simulator (`src/test/.../sim`) with virtual cameras at behind / sideline / centre, used to test the rules and to train the make / miss model.
-- Heat: the phone reaches Android's "severe" thermal level within minutes of heavy use; benchmarks are in [`docs/benchmarks.md`](docs/benchmarks.md).
+        DP --> YOLOD["YOLO26n INT8<br/>dribble-tuned ball detector"]
+        DP --> COL["ColorBallFinder<br/>HSV fallback, ~5 ms"]
+        YOLOD --> DC["DribbleCounter"]
+        COL --> DC
+        DP -->|Game mode only| POSE["MediaPipe Pose lite<br/>own thread, every 2nd frame"]
+        POSE --> HT["HandTracker"]
+        DC --> SG["StarGame"]
+        HT --> SG
+        DC --> UI2["Dribble overlay"]
+        SG --> UI2
+        DP --> REC2[("Dribble recorder")]
+    end
 
-## Repository layout
+    REC1 -.->|adb pull| PC["PC: replay, labelling,<br/>scoreboard, training data"]
+    REC2 -.->|adb pull| PC
+    PC -.->|Colab T4: train + INT8 export| MODELS[".tflite models<br/>copied into assets/"]
+    MODELS -.-> PHONE
+```
 
-| Folder | Contents |
+### Design principles
+
+1. **Core logic is plain Java with no Android imports** (`shots/`, `tracking/`, `dribble/`): trackers, rules, game, models and calibration are unit-tested on the PC and replayed on recorded sessions with the *same* code the phone runs.
+2. **Record everything, replay offline.** Every session writes a CSV of per-frame detections plus the app's verdicts and clean frames, so any failure can be reproduced on a laptop and every rule change can be scored against all past sessions.
+3. **Evidence before rules.** A rule or model only ships when it helps on whole sessions it was not tuned on. Several ideas were measured and **rejected** (ball-size depth cue, real-only trained model, cloud inference), see [`docs/`](docs).
+4. **Never block the UI thread;** inference runs on background executors, and the analysis thread never waits for the pose thread.
+
+<details>
+<summary><b>🎯 Shot tracker: from pixels to a verdict</b></summary>
+
+```mermaid
+flowchart LR
+    D["Detections<br/>ball, rim"] --> RT["RimTracker<br/>median lock +<br/>camera-shake offset"]
+    D --> BT["BallTracker<br/>Kalman filter, gating,<br/>coasting, re-acquire"]
+    RT --> SD
+    BT --> SD["ShotDetector<br/>state machine"]
+    SD --> V1["Rules verdict"]
+    V1 --> M["Make/miss model<br/>60 small trees (Java)"]
+    M --> G["Guards:<br/>ring-distance, rim-bounce,<br/>real-throw check"]
+    G --> OUT["ShotEvent<br/>MAKE / MISS / dropped"]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> IN_FLIGHT: ball rises above the rim line
+    IN_FLIGHT --> IN_RIM: ball seen at the ring, moving down
+    IN_FLIGHT --> COOLDOWN: miss, airball or timeout
+    IN_RIM --> COOLDOWN: dropped through or rolled off
+    COOLDOWN --> IDLE: ball leaves or a new shot starts
+```
+
+* **Attempt start.** The ball must rise above the rim line and be seen in at least 2 frames (1 at the centre camera, where the ball is tiny).
+* **Rim as reference.** The rim box (ring + net) is locked by a running median; camera shake is compensated with an offset, and counting pauses while the phone is moving (gyroscope).
+* **Interpolated crossings.** At ~15 FPS a falling ball moves ~40 px per frame (more than the rim is tall), so entering and leaving the ring are judged by interpolating between *seen* points, never predicted ones.
+* **Make/miss decision stack:** rules decide first → on sideline / behind cameras a small decision-tree model (46 rim-relative features, plain Java) overrules them when they disagree, but only if the ball was measured near the ring → a rim-bounce rule and a real-throw check remove common failure modes. At the centre camera the rules decide alone.
+* **Centre camera:** the ball is ~10 px; a second pass runs the detector on a native-resolution crop around the hoop (ball found in 56 % of flight frames instead of 34 %).
+</details>
+
+<details>
+<summary><b>🗺️ Shot map: calibration and shooter position</b></summary>
+
+* `CourtCalibration` fits a **homography** (picture → court metres) from ≥ 4 tapped floor landmarks (key corners, free-throw line, arc points…) by least squares, with mirror detection and refusal of degenerate inputs.
+* `CourtModel` knows FIBA, old FIBA and NBA lines and zones (paint, mid-range, three-point, corners).
+* `ShotLocator` takes the shooter's feet from a person detector box (and pose ankles when available) *before the jump*, projects them through the homography, and `ShotMapStats` aggregates per zone.
+* In simulation, a tap error of 3 px gives a median position error of 0.3 m and ~90 % of shots in the right zone.
+</details>
+
+<details>
+<summary><b>⛹️ Dribble trainer: counter and Star game</b></summary>
+
+```mermaid
+flowchart LR
+    F["Front-camera frame"] --> Y["YOLO ball (score ≥ 0.30)"]
+    F --> C["Colour finder<br/>(only when YOLO has no ball)"]
+    Y --> DC["DribbleCounter<br/>bounce = lowest point of the ball path<br/>live = bounce within ~2 intervals"]
+    C --> DC
+    DC -->|bounce times| R["DribbleRound<br/>Timed / Free state"]
+    DC -->|live flag| SG
+    F -->|Game mode, every 2nd frame| P["MediaPipe Pose<br/>(own thread)"]
+    P --> HT["HandTracker<br/>smoothing, mirror,<br/>0.1 s prediction, 0.3 s hold"]
+    HT --> SG["StarGame<br/>stars, catches, levels"]
+```
+
+* **Counter.** A bounce is the lowest point of the ball's vertical path, confirmed once it rises; gaps in detection are tolerated, a second ball lying still is ignored.
+* **Why a colour fallback and a tuned detector.** The stock detector found the *blurred* ball in only ~29 % of frames. A detector fine-tuned on blurred dribble frames lifted the count from 9 of 95 dribbles (old detector) to 106 of 112 (tuned detector, a different round); an HSV colour blob is kept as a second source.
+* **Star game.** 60 s, stars fall in the *visible* part of the camera picture, either hand catches (wrist circle touching the star), **10 points per star only while the dribble is live**, difficulty rises every 15 s (faster, more frequent, smaller). Best score is stored on the phone.
+* **Hands.** MediaPipe Pose (lite) runs on its own thread every 2nd frame (every 3rd when the phone is very hot); the pose thread is never waited for.
+</details>
+
+<details>
+<summary><b>🔬 ML workflow (Colab, never on the phone)</b></summary>
+
+```mermaid
+flowchart LR
+    A["Public datasets<br/>(Roboflow Universe)"] --> M["01_dataset<br/>merge + class mapping"]
+    O["Own court frames<br/>(clean JPEGs from the app)"] --> M
+    M --> T["02_train<br/>YOLO26n, T4 GPU"]
+    T --> E["03_export<br/>LiteRT INT8, calibrated"]
+    E --> B["Phone benchmark<br/>ms / FPS / thermal"]
+    B --> S["assets/*.tflite"]
+```
+
+Notebooks in [`ml/notebooks/`](ml/notebooks) are generated by scripts in [`ml/scripts/nbgen/`](ml/scripts/nbgen), mount Drive, are re-runnable and checkpoint. Large files (datasets, weights, recordings) are **not** committed.
+</details>
+
+---
+
+## 🧰 Tech stack
+
+| Layer | Choice |
 |---|---|
-| `android/app/src/main/java/com/benchwarmer/camera/` | CameraX (back or front camera), frame conversion, FPS counter, gyroscope monitor, clean-picture saver |
-| `.../ml/` | YOLO detector (LiteRT), pose estimators, `VisionPipeline` (shot tracker), `DribblePipeline` |
-| `.../tracking/` | Ball tracker, rim tracker, shake detector, shooter tracker, crop planner, landmark smoother |
-| `.../shots/` | Rules, score, session recorder, make / miss model, court model, calibration, homography, shot positions |
-| `.../dribble/` | Dribble counter and round (plain Java) |
-| `.../ui/` | Overlays (shot screen, dribble screen), shot map view, calibration view |
-| `ml/notebooks/`, `ml/scripts/nbgen/` | Colab notebooks 00-07 (stock export, dataset, train, export, test-video detections, pose export, crop test) and the scripts that generate them |
-| `docs/` | Benchmarks, real-session analysis, simulator, shot map, make / miss model, specs and plans (`docs/superpowers/`) |
+| App | Java (no Kotlin in `src/`), Android minSdk 26, CameraX 1.6, ConstraintLayout, Material components |
+| Inference | LiteRT `CompiledModel` (GPU → GPU+CPU → CPU fallback), MediaPipe Tasks Vision (Pose Landmarker lite) |
+| Detector | Ultralytics YOLO26n, 320 px, INT8; ball / rim (shots), dribble-tuned ball, person (256 px) |
+| Make/miss | 60-tree gradient-boosted ensemble, trained with scikit-learn, weights compiled into a Java class |
+| Tracking | Constant-acceleration Kalman filters, One-Euro landmark filter |
+| Tooling | JUnit 4 (282 tests), Python 3 (analysis, labelling, training), Google Colab (T4) |
 
-Datasets, model weights, recordings and test videos are not committed (Google Drive / git-ignored). `CLAUDE.md` is the project brief and the detailed progress log.
+---
 
-## Build and run
+## 🚀 Getting started
 
-1. Get the detector: run `ml/notebooks/01_dataset`, `02_train` and `03_export` in Google Colab (training needs a T4 GPU) and copy `yolo26n_320_ballrim_v1_int8.tflite` into `android/app/src/main/assets/`.
-   Optional: `yolo26n_256_ballrimperson_v2_int8.tflite` (people, for the shot map) and `yolo26n_256_pose_int8.tflite` (17-point pose, notebook `06`). The MediaPipe pose model is already included.
-2. Open `android/` in Android Studio, or from the command line (Windows, run inside `android/`):
-   ```
-   set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
-   gradlew.bat assembleDebug testDebugUnitTest installDebug
-   ```
-3. Replays and reports: pull the session files, put them in `test_videos/` and run the report tests (e.g. `ReplayTest`, `RealLabelsReportTest`, `DribbleReplayReportTest`); they skip when their files are absent.
-   Benchmark helpers: `adb shell am start -n com.benchwarmer/.MainActivity --ei pose N --ez roi true` (logcat tag `Bench`).
+**Requirements:** Android Studio (its bundled JDK), an Android phone (8.0+) with USB debugging, optional Python 3 for the tooling.
 
-## Licence note
+```bash
+git clone https://github.com/Akio168/BenchWarmer.git
+cd BenchWarmer/android
+# Windows: set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
+./gradlew assembleDebug testDebugUnitTest      # build + unit tests
+./gradlew installDebug                          # install on the connected phone
+```
 
-Ultralytics YOLO is AGPL-3.0, which is fine for this personal / open-source learning project. A commercial version would need a different licence or model.
-Public datasets are credited in [`docs/datasets.md`](docs/datasets.md).
+**Models.** Model weights are not in the repository. Train them in Colab (`ml/notebooks/01_dataset` → `02_train` → `03_export`) and copy the `.tflite` files into `android/app/src/main/assets/`:
+
+| File (name decides how the app uses it) | Used for |
+|---|---|
+| `yolo26n_320_ballrim_v1_int8.tflite` | shot tracker (ball + rim) |
+| `yolo26n_320_ballrim_dribble_v1_int8.tflite` | dribble screen only (optional, much better on a blurred ball) |
+| `yolo26n_256_ballrimperson_v2_int8.tflite` | person detector for the shot map (optional) |
+| `pose_landmarker_lite.task` | pose / dribble game (already committed) |
+
+<details>
+<summary><b>Using the app</b></summary>
+
+* **Start screen:** pick *Shot tracker* or *Dribble trainer*. **☰ → Switch mode** (shot tracker) or **Home** (dribble) comes back.
+* **Shot tracker:** phone on a tripod, landscape, rim and shooter in view. Set the camera position in **Settings** (sideline / behind / centre). **Fix last** flips the last verdict (hold = "not a shot"); **☰ → Calibrate court** then **Shot map** for positions; **Block note** tags a recording.
+* **Dribble trainer:** lean the phone about 3 m in front of you, screen towards you; choose **Timed / Free / Game** and press the start button.
+* **Recordings** go to `/sdcard/Android/data/com.benchwarmer/files/sessions/` (`adb pull`).
+</details>
+
+---
+
+## 🧪 How it is evaluated
+
+Every labelled court session is registered once and **every change is scored against all of them**:
+
+```text
+phone ──adb pull──▶ session CSV + clean frames
+        make_review_sheet.py ──▶ label the shots (MAKE / MISS / NOT_A_SHOT)
+        ingest_labels.py ──▶ docs/labels + docs/sessions_registry.csv
+        gradlew testDebugUnitTest --tests "*ScoreboardReportTest"
+              └─▶ per session & per camera: rules vs shipped app vs models,
+                  non-shots counted, fake makes / misses, attempts found
+```
+
+Models are judged on **whole held-out sessions**, never random shots (shots of one session leak into each other). Step-by-step: [`docs/session_workflow.md`](docs/session_workflow.md). A 3D shot simulator (physics, virtual cameras, detector noise) backs the unit tests ([`docs/simulator.md`](docs/simulator.md)).
+
+<details>
+<summary><b>Engineering notes and negative results</b></summary>
+
+* [`docs/makemiss_model.md`](docs/makemiss_model.md): the make/miss model, hold-out tables, why a model trained on real shots alone was not adopted.
+* [`docs/depth_hint.md`](docs/depth_hint.md): ball size as a depth cue does **not** separate bounce-outs (rejected).
+* [`docs/roi_test_2026-12-06.md`](docs/roi_test_2026-12-06.md): the centre-camera crop pass.
+* [`docs/dribble_detector_v1.md`](docs/dribble_detector_v1.md): the blurred-ball problem and the tuned detector.
+* [`docs/benchmarks.md`](docs/benchmarks.md): ms/frame, FPS and thermal numbers per model on the phone.
+</details>
+
+---
+
+## 📁 Repository layout
+
+| Path | Contents |
+|---|---|
+| `android/app/src/main/java/com/benchwarmer/camera/` | CameraX, frame conversion, FPS, gyroscope monitor, clean-picture saver |
+| `.../ml/` | YOLO detector (LiteRT), pose estimators, `VisionPipeline`, `DribblePipeline` |
+| `.../tracking/` | Kalman ball tracker, rim tracker, shake detector, shooter tracker, landmark smoother |
+| `.../shots/` | shot rules, session, recorder, make/miss model, court model, calibration, homography |
+| `.../dribble/` | dribble counter, rounds, colour finder, hand tracker, star game |
+| `.../ui/`, `.../data/` | overlays, shot map and calibration views, best-score store |
+| `android/app/src/test/` | unit tests, simulator (`sim/`), scoreboard and replay reports |
+| `ml/` | Colab notebooks, notebook generators, training and labelling scripts |
+| `docs/` | design specs, plans, measured results, benchmarks, session registry and labels |
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Phase 0-1: CameraX preview, YOLO + MediaPipe on the phone, benchmarks
+- [x] Phase 2: custom ball / rim detector (+ person, + dribble-tuned)
+- [x] Phase 3: shot tracker with make/miss logic, motion compensation, session recorder
+- [x] Phase 4: shot map: calibration, homography, zones (accuracy on a real court still to measure)
+- [x] Phase 5: dribble counter (live test passed) · Free mode and Star game built
+- [ ] Verify the Star game on the phone: layout, hand tracking share, FPS, heat
+- [ ] More labelled sessions per camera (the make/miss model is data-limited)
+- [ ] Lazy low-power shot mode to reduce heat
+- [ ] Phase 6: history screen (Room), settings polish, thermal / battery test, release build
+
+---
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. Please keep core logic in plain Java with unit tests, report accuracy per camera and on whole held-out sessions, and never commit datasets, weights or personal footage. Start with [`docs/session_workflow.md`](docs/session_workflow.md) and the scoreboard test.
+
+---
+
+## 📜 License and third-party notices
+
+The **source code of this repository is released under the [MIT License](LICENSE)** © 2026 Sakamoto Akio.
+
+MIT covers *this repository's code*. Some things you may build or add with it carry their own terms (this is a summary, not legal advice):
+
+| Component | Licence | Note |
+|---|---|---|
+| Ultralytics YOLO (training / export in the notebooks) | **AGPL-3.0** | not part of the repo's source. Weights **trained or exported with Ultralytics** are derivative works under AGPL-3.0 and are therefore **not** in this repository; if you distribute an app that bundles such weights, AGPL-3.0 obligations apply to that distribution. For a commercial product use a different detector or an Ultralytics enterprise licence. |
+| MediaPipe Tasks, `pose_landmarker_lite.task` (committed) | Apache-2.0 | Google |
+| LiteRT, CameraX, AndroidX, Material components | Apache-2.0 | |
+| Training datasets (Roboflow Universe sources) | per dataset | listed with links in [`docs/datasets.md`](docs/datasets.md); some licences are still marked "to confirm". Images are not redistributed here. |
+| Test videos used during development | third-party, no licence | private use only, **not** in the repository |
+
+---
+
+## 🙏 Acknowledgements
+
+Public basketball datasets on Roboflow Universe ([credits](docs/datasets.md)), the Ultralytics, MediaPipe, LiteRT and CameraX teams, and the open-source basketball-analytics projects that served as references ([`docs/park_vision_demos.md`](docs/park_vision_demos.md)).
+
+<div align="center">
+
+*BenchWarmer is a learning project: built in the open, measured honestly.*
+
+</div>
