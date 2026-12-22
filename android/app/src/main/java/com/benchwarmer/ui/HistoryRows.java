@@ -48,7 +48,7 @@ public final class HistoryRows {
         ((ShotMapView) row.findViewById(R.id.rowMap)).setData(new CourtModel(CourtModel.Type.fromName(r.court)), spots(r));
         ((TextView) row.findViewById(R.id.rowDate)).setText(date(r));
         ((TextView) row.findViewById(R.id.rowScore)).setText(SessionSummary.headline(r.makes, r.attempts));
-        String detail = CameraPosition.fromTag(r.camera).label() + " · " + SessionSummary.duration(r.durationSec);
+        String detail = CameraPosition.fromTag(r.camera).label() + " · " + (r.durationSec < 60 ? Math.round(r.durationSec) + " s" : Math.round(r.durationSec / 60) + " min");
         if (r.spots.isEmpty()) detail += " · no positions";
         ((TextView) row.findViewById(R.id.rowDetail)).setText(detail);
         return row;
