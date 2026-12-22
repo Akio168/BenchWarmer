@@ -5,7 +5,7 @@ All commands run from the repo root (`C:\Users\linsh\projects\BenchWarmer`); Pyt
 
 ## Before the session
 * Set the **camera position** in Settings (sideline / behind / centre) *before* the first shot; changing it starts a new recording. Two earlier recordings had the wrong tag (the registry overrides it).
-* Tap **Start** before the first shot and **End session** after the last one (nothing is counted or recorded outside that), keep the phone still, note your own **makes and attempts** (and write them down per recording: step 6).
+* Tap **Start** and **wait for the long beep** before the first shot (shots during the countdown are not counted or recorded) and **End session** after the last one (nothing is counted or recorded outside that), keep the phone still, note your own **makes and attempts** (and write them down per recording: step 6).
 * If you switch the detector / picture size mid-video the score card carries over but the app starts a NEW recording file (that happened on 12-13: the card showed 1/3 when the correct file began). Write down at what video time the right settings started.
 
 ## After the session

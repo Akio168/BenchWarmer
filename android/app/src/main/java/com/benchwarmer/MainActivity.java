@@ -83,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String PREF_SPEECH = "spoken_results", PREF_COUNTDOWN = "start_countdown_s";
     private static final int[] COUNTDOWNS = {10, 5, 0};           // seconds; 0 = start at once
 
+    private static final String NO_VOICE = "No English voice found. Check the phone's Text-to-speech settings.";
     private SpeechCaller speech;
     private final CallText callText = new CallText();
     private boolean spokenResults;
@@ -195,7 +196,9 @@ public class MainActivity extends AppCompatActivity {
             pipeline.requestDiscardLastShot();
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
-        speech = new SpeechCaller(this);
+        speech = new SpeechCaller(this, () -> {
+            if (spokenResults && !isFinishing()) Toast.makeText(this, NO_VOICE, Toast.LENGTH_LONG).show();
+        });
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);     // the volume keys change our sounds
         spokenResults = prefs.getBoolean(PREF_SPEECH, true);
         countdownSeconds = prefs.getInt(PREF_COUNTDOWN, COUNTDOWNS[0]);
@@ -427,7 +430,7 @@ public class MainActivity extends AppCompatActivity {
             prefs.edit().putBoolean(PREF_SPEECH, spokenResults).apply();
             if (spokenResults) {
                 if (speech.canSpeak()) speech.say("Spoken results on");       // lets the user check the volume
-                else Toast.makeText(this, "No English voice found. Check Settings > Text-to-speech.", Toast.LENGTH_LONG).show();
+                else Toast.makeText(this, NO_VOICE, Toast.LENGTH_LONG).show();
             }
             refresh.run();
         });
