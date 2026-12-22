@@ -78,8 +78,7 @@ public class LaunchActivity extends AppCompatActivity {
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
         stats = new HomeStats(demo ? demoSessions() : HistoryRows.store(this).list(), SESSIONS_IN_CHART);
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening")
-                + " · ready to shoot?");
+        ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
 
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);

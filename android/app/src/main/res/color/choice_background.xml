@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="#99F28C28" android:state_enabled="false" android:state_selected="true" />
-    <item android:color="@color/ball_orange" android:state_selected="true" />
-    <item android:color="#C2101B33" />
+    <item android:color="#993CDC5A" android:state_enabled="false" android:state_selected="true" />
+    <item android:color="@color/accent_green" android:state_selected="true" />
+    <item android:color="#C20E1210" />
 </selector>

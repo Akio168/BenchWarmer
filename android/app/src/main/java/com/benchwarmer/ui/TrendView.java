@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat;
 import com.benchwarmer.R;
 
 /**
- * Accuracy per session as bars (0 to 100 %), oldest on the left. Tap or drag across it to pick a session; the picked bar is orange
+ * Accuracy per session as bars (0 to 100 %), oldest on the left. Tap or drag across it to pick a session; the picked bar is green
  * and carries its value, and the listener shows that session above.
  */
 public class TrendView extends View {
@@ -85,7 +85,7 @@ public class TrendView extends View {
         for (int i = 0; i < values.length; i++) {
             float cx = axisWidth + slot * (i + 0.5f);
             float h = height * values[i] / 100f * grow;
-            bar.setColor(ContextCompat.getColor(getContext(), i == selected ? R.color.ball_orange : R.color.bar_idle));
+            bar.setColor(ContextCompat.getColor(getContext(), i == selected ? R.color.accent_green : R.color.bar_idle));
             rect.set(cx - width / 2, bottom - Math.max(h, 2 * dp), cx + width / 2, bottom);
             float r = Math.min(4 * dp, rect.height() / 2);
             path.reset();
