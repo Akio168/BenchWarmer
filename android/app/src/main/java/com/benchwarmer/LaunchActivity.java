@@ -1,10 +1,12 @@
 package com.benchwarmer;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
@@ -14,17 +16,22 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-import com.benchwarmer.data.GameScoreStore;
+import com.benchwarmer.data.HomeStats;
 import com.benchwarmer.data.SessionRecord;
+import com.benchwarmer.shots.CameraPosition;
+import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.ui.HistoryRows;
+import com.benchwarmer.ui.RingView;
+import com.benchwarmer.ui.ShotMapView;
+import com.benchwarmer.ui.TrendView;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The start screen: choose the shot tracker or the dribble trainer (each opens its own full screen; Back returns here), and see
- * the last shooting sessions with their shot maps.
+ * the shooting history: one session in detail, the accuracy trend and the totals.
  */
 public class LaunchActivity extends AppCompatActivity {
 
@@ -59,34 +66,73 @@ public class LaunchActivity extends AppCompatActivity {
         });
     }
 
-    private static final int SESSIONS_ON_START_SCREEN = 3;
+    private static final int SESSIONS_IN_CHART = 10;
 
-    /** Redrawn every time the screen comes back, so a session that just ended is listed. */
+    private HomeStats stats;                    // what the screen shows now (rebuilt every time it comes back)
+    private SessionRecord featured;             // the session in the big card, or null before the first one
+
+    /** Redrawn every time the screen comes back, so a session that just ended is shown. */
     @Override
     protected void onResume() {
         super.onResume();
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
-        List<SessionRecord> all = demo ? demoSessions() : HistoryRows.store(this).list();
-        int shots = 0, makes = 0;
-        for (SessionRecord r : all) {
-            shots += r.attempts;
-            makes += r.makes;
+        stats = new HomeStats(demo ? demoSessions() : HistoryRows.store(this).list(), SESSIONS_IN_CHART);
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening")
+                + " · ready to shoot?");
+
+        boolean any = stats.sessions > 0;
+        findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
+        findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
+        if (any) {
+            float[] values = new float[stats.trend.size()];
+            for (int i = 0; i < values.length; i++) values[i] = (float) stats.trend.get(i).percent();
+            ((TrendView) findViewById(R.id.trend)).setValues(values);
+            show(stats.trend.get(values.length - 1));
+            countUp(findViewById(R.id.totalShots), stats.shots, "");
+            countUp(findViewById(R.id.totalPercent), (int) Math.round(stats.percent()), "%");
+            countUp(findViewById(R.id.totalStreak), stats.bestStreak, "");
+            ((Button) findViewById(R.id.historyAll)).setText(stats.sessions == 1 ? "History (1 session)"
+                    : "All " + stats.sessions + " sessions");
+        } else {
+            featured = null;
+            ((ShotMapView) findViewById(R.id.featuredMap)).setData(new CourtModel(CourtModel.Type.FIBA), new ArrayList<>());
+            ((TextView) findViewById(R.id.featuredHint)).setText("No sessions yet. Tap Shoot, then Start: your shots land here.");
         }
-        ((TextView) findViewById(R.id.historyTotals)).setText(all.isEmpty()
-                ? "No sessions yet. Open the Shot tracker and tap Start."
-                : String.format(Locale.US, "%d %s · %d shots · %.0f%% made", all.size(), all.size() == 1 ? "session" : "sessions",
-                        shots, shots == 0 ? 0 : 100.0 * makes / shots));
-        ViewGroup rows = findViewById(R.id.historyRows);
-        rows.removeAllViews();
-        for (int i = 0; i < Math.min(all.size(), SESSIONS_ON_START_SCREEN); i++) {
-            SessionRecord r = all.get(i);
-            View row = HistoryRows.row(getLayoutInflater(), rows, r);
-            row.setOnClickListener(v -> HistoryActivity.openMap(this, r));
-            rows.addView(row);
+    }
+
+    /** Puts one session in the big card. */
+    private void show(SessionRecord r) {
+        featured = r;
+        ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
+        ((TextView) findViewById(R.id.featuredScore)).setText(r.makes + "/" + r.attempts);
+        ((TextView) findViewById(R.id.featuredDetail)).setText(CameraPosition.fromTag(r.camera).label() + " · "
+                + HistoryRows.length(r));
+        ((RingView) findViewById(R.id.featuredRing)).setPercent(r.percent());
+        ShotMapView map = findViewById(R.id.featuredMap);
+        map.setData(new CourtModel(CourtModel.Type.fromName(r.court)), HistoryRows.spots(r));
+        map.animateShots();
+        ((TextView) findViewById(R.id.featuredHint)).setText(r.spots.isEmpty()
+                ? "No shot positions: calibrate the court to get a map" : "Tap for the full map and zones");
+    }
+
+    private static void countUp(TextView view, int target, String suffix) {
+        ValueAnimator a = ValueAnimator.ofInt(0, target);
+        a.setDuration(700);
+        a.addUpdateListener(v -> view.setText(v.getAnimatedValue() + suffix));
+        a.start();
+    }
+
+    /** The parts of the page slide up one after the other when the screen is first opened. */
+    private void slideIn() {
+        ViewGroup content = findViewById(R.id.homeContent);
+        float rise = 24 * getResources().getDisplayMetrics().density;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(rise);
+            child.animate().alpha(1f).translationY(0f).setStartDelay(70L * i).setDuration(320).start();
         }
-        findViewById(R.id.historyAll).setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
-        int best = new GameScoreStore(this).best();
-        if (best > 0) ((TextView) findViewById(R.id.dribbleSubtitle)).setText("Timed, free and star-catching modes · best game " + best);
     }
 
     private static List<SessionRecord> demoSessions() {
@@ -115,13 +161,17 @@ public class LaunchActivity extends AppCompatActivity {
         setContentView(R.layout.activity_launch);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.launchRoot), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            int pad = (int) (24 * getResources().getDisplayMetrics().density);      // 24 dp in pixels
-            v.setPadding(bars.left + pad, bars.top + pad, bars.right + pad, bars.bottom + pad);
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
         // An Intent is Android's message for "open this screen".
         findViewById(R.id.openShots).setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
         findViewById(R.id.openDribble).setOnClickListener(v -> startActivity(new Intent(this, DribbleActivity.class)));
         findViewById(R.id.historyAll).setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
+        findViewById(R.id.featuredCard).setOnClickListener(v -> {
+            if (featured != null) HistoryActivity.openMap(this, featured);
+        });
+        ((TrendView) findViewById(R.id.trend)).setOnPick(i -> show(stats.trend.get(i)));
+        if (savedInstanceState == null) slideIn();
     }
 }

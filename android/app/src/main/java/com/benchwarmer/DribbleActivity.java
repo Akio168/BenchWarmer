@@ -128,9 +128,9 @@ public class DribbleActivity extends AppCompatActivity {
         if (lastState == DribbleRound.State.COUNTDOWN || lastState == DribbleRound.State.RUNNING) return;     // not during a round
         selectedMode = mode;
         overlayView.setSelectedMode(mode);
-        modeTimedButton.setAlpha(mode == DribbleMode.TIMED ? 1f : 0.5f);
-        modeFreeButton.setAlpha(mode == DribbleMode.FREE ? 1f : 0.5f);
-        modeGameButton.setAlpha(mode == DribbleMode.GAME ? 1f : 0.5f);
+        modeTimedButton.setSelected(mode == DribbleMode.TIMED);
+        modeFreeButton.setSelected(mode == DribbleMode.FREE);
+        modeGameButton.setSelected(mode == DribbleMode.GAME);
         switch (mode) {
             case TIMED:
                 start30Button.setText("30 s");
