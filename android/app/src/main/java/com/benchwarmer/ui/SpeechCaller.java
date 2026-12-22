@@ -20,14 +20,18 @@ public class SpeechCaller {
     private boolean ready;                      // the voice engine starts in the background: nothing is said until it is up
     private ToneGenerator tones;
 
-    public SpeechCaller(Context context) {
+    /** @param onNoVoice called (later, on the main thread) if the phone turns out to have no usable English voice */
+    public SpeechCaller(Context context, Runnable onNoVoice) {
         tts = new TextToSpeech(context.getApplicationContext(), status -> {
             if (status != TextToSpeech.SUCCESS || tts == null) {
                 Log.w(TAG, "No speech engine on this phone");
+                onNoVoice.run();
                 return;
             }
             int result = tts.setLanguage(Locale.US);
             ready = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED;
+            Log.i(TAG, "English voice: " + (ready ? "ready" : "missing") + " (setLanguage " + result + ")");
+            if (!ready) onNoVoice.run();
         });
         try {
             tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
@@ -47,7 +51,8 @@ public class SpeechCaller {
 
     /** A short beep for a countdown second, a long one for "go". */
     public void beep(boolean go) {
-        if (tones != null) tones.startTone(ToneGenerator.TONE_PROP_BEEP, go ? 600 : 120);
+        // The DTMF (phone keypad) tones play for as long as asked; the ready-made "beep" tones are a few milliseconds long.
+        if (tones != null) tones.startTone(go ? ToneGenerator.TONE_DTMF_D : ToneGenerator.TONE_DTMF_1, go ? 700 : 150);
     }
 
     public void close() {
