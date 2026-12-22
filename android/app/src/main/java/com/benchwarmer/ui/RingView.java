@@ -33,7 +33,7 @@ public class RingView extends View {
             p.setStrokeCap(Paint.Cap.ROUND);
         }
         track.setColor(ContextCompat.getColor(context, R.color.court_line));
-        arc.setColor(ContextCompat.getColor(context, R.color.ball_orange));
+        arc.setColor(ContextCompat.getColor(context, R.color.accent_green));
         text.setColor(ContextCompat.getColor(context, R.color.white));
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));      // scoreboard numbers

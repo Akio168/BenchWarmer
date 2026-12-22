@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Always dark: the screens sit on a navy court colour or over the camera. -->
     <style name="Base.Theme.BenchWarmer" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/ball_orange</item>
+        <item name="colorPrimary">@color/accent_green</item>
         <item name="colorOnPrimary">@color/court_night</item>
         <item name="colorSecondaryContainer">@color/court_surface_high</item>
         <item name="colorOnSecondaryContainer">@color/white</item>
@@ -41,7 +41,7 @@
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
 
-    <!-- A choice among a few (dribble mode): the chosen one is orange ("selected" state, set in code). -->
+    <!-- A choice among a few (dribble mode): the chosen one is green ("selected" state, set in code). -->
     <style name="ChoiceAction" parent="TonalAction">
         <item name="android:minHeight">44dp</item>
         <item name="android:textSize">14sp</item>
@@ -61,7 +61,7 @@
         <item name="android:insetBottom">0dp</item>
         <item name="cornerRadius">16dp</item>
         <!-- glass look over the camera picture: dark translucent fill, thin light outline, white text and icon -->
-        <item name="backgroundTint">#C2101B33</item>
+        <item name="backgroundTint">#C20E1210</item>
         <item name="strokeColor">#4DFFFFFF</item>
         <item name="strokeWidth">1dp</item>
         <item name="android:textColor">#FFFFFF</item>

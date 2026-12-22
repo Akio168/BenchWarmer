@@ -2,13 +2,13 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <!-- The app's look: a court at night. Orange is only for the main action and the picked item. -->
-    <color name="court_night">#101B33</color>
-    <color name="court_surface">#1A2B52</color>
-    <color name="court_surface_high">#223563</color>
+    <!-- The app's look: a court at night. Green (the colour of a made shot) is for the main action and the picked item. -->
+    <color name="court_night">#0E1210</color>
+    <color name="court_surface">#171D1A</color>
+    <color name="court_surface_high">#222C26</color>
     <color name="court_line">#2FFFFFFF</color>
-    <color name="ball_orange">#F28C28</color>
-    <color name="bar_idle">#4A5F8F</color>
-    <color name="text_soft">#C9D1E3</color>
-    <color name="text_muted">#98A9C9</color>
+    <color name="accent_green">#3CDC5A</color>
+    <color name="bar_idle">#3A4A41</color>
+    <color name="text_soft">#CBD5CF</color>
+    <color name="text_muted">#93A39A</color>
 </resources>

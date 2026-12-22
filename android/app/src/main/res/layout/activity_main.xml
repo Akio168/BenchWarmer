@@ -104,7 +104,7 @@
         android:fontFamily="sans-serif-condensed"
         android:shadowColor="#000000"
         android:shadowRadius="16"
-        android:textColor="@color/ball_orange"
+        android:textColor="@color/accent_green"
         android:textSize="140sp"
         android:textStyle="bold"
         android:visibility="gone"
