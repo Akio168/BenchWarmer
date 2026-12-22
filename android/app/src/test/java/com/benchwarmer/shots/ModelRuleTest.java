@@ -17,27 +17,27 @@ public class ModelRuleTest {
 
     @Test
     public void disagreement_sidelineAndBehind_modelDecides() {
-        ShotEvent e = ShotSession.modelRule(shot(true, 0.1), SIDE, true, 0.2, 2.5);
+        ShotEvent e = modelRule(shot(true, 0.1), SIDE, true, 0.2, 2.5);
         assertFalse(e.made);
         assertTrue(e.reason.contains("rules said so"));
         assertEquals(0.1, e.modelMakeProbability, 1e-9);
-        assertTrue(ShotSession.modelRule(shot(false, 0.9), BEHIND, true, 0.2, 2.5).made);
+        assertTrue(modelRule(shot(false, 0.9), BEHIND, true, 0.2, 2.5).made);
     }
 
     @Test
     public void agreement_changesNothing() {
         ShotEvent e = shot(true, 0.8);
-        assertSame(e, ShotSession.modelRule(e, SIDE, true, 0.2, 2.5));
+        assertSame(e, modelRule(e, SIDE, true, 0.2, 2.5));
     }
 
     @Test
     public void centreUnknownCameraNoModelOrSwitchedOff_rulesStay() {
         ShotEvent e = shot(true, 0.1);
-        assertSame(e, ShotSession.modelRule(e, CENTRE, true, 0.2, 2.5));
-        assertSame(e, ShotSession.modelRule(e, -1, true, 0.2, 2.5));
-        assertSame(e, ShotSession.modelRule(e, SIDE, false, 0.2, 2.5));
+        assertSame(e, modelRule(e, CENTRE, true, 0.2, 2.5));
+        assertSame(e, modelRule(e, -1, true, 0.2, 2.5));
+        assertSame(e, modelRule(e, SIDE, false, 0.2, 2.5));
         ShotEvent none = new ShotEvent(true, 1, 2, "x");
-        assertSame(none, ShotSession.modelRule(none, SIDE, true, 0.2, 2.5));
+        assertSame(none, modelRule(none, SIDE, true, 0.2, 2.5));
     }
 
     // ---- fix 1 (2026-12-08): the model may not turn a MISS into a MAKE unless the ball was seen close to the ring
@@ -45,20 +45,20 @@ public class ModelRuleTest {
     @Test
     public void modelMakeOverrule_needsTheBallNearTheRing() {
         ShotEvent nonShot = shot(false, 0.9);                                     // rules: miss, model: make, but the ball never came near the ring
-        assertSame(nonShot, ShotSession.modelRule(nonShot, SIDE, true, 10.0, 2.5));    // minRadial 10 = never seen at ring height
-        assertSame(nonShot, ShotSession.modelRule(nonShot, SIDE, true, 4.1, 2.5));
-        assertTrue(ShotSession.modelRule(nonShot, SIDE, true, 1.79, 2.5).made);        // a real swish seen 1.79 rim widths from the ring
-        assertTrue(ShotSession.modelRule(nonShot, SIDE, true, 0.03, 2.5).made);
+        assertSame(nonShot, modelRule(nonShot, SIDE, true, 10.0, 2.5));    // minRadial 10 = never seen at ring height
+        assertSame(nonShot, modelRule(nonShot, SIDE, true, 4.1, 2.5));
+        assertTrue(modelRule(nonShot, SIDE, true, 1.79, 2.5).made);        // a real swish seen 1.79 rim widths from the ring
+        assertTrue(modelRule(nonShot, SIDE, true, 0.03, 2.5).made);
     }
 
     @Test
     public void modelMissOverrule_isNotBlockedByTheRadius() {
-        assertFalse(ShotSession.modelRule(shot(true, 0.1), SIDE, true, 10.0, 2.5).made);   // make -> miss needs no ring evidence
+        assertFalse(modelRule(shot(true, 0.1), SIDE, true, 10.0, 2.5).made);   // make -> miss needs no ring evidence
     }
 
     @Test
     public void radiusGuardOff_whenZero() {
-        assertTrue(ShotSession.modelRule(shot(false, 0.9), SIDE, true, 10.0, 0).made);
+        assertTrue(modelRule(shot(false, 0.9), SIDE, true, 10.0, 0).made);
     }
 
     // ---- fix 2 (2026-12-08): a "make" that rattled on the rim (>= N direction reversals near the rim) is a rim bounce-out
@@ -82,5 +82,21 @@ public class ModelRuleTest {
         assertSame(make, ShotSession.rattleRule(make, -1, 2, 5));          // unknown camera
         ShotEvent miss = new ShotEvent(false, 1, 2, "timeout", 0.1);
         assertSame(miss, ShotSession.rattleRule(miss, SIDE, 2, 5));        // a miss stays a miss
+    }
+
+    // ---- 2026-12-23: the model trained on real shots decides; the simulation model is the fall-back
+
+    @Test
+    public void realShotModelDecides_whenThereIsOne() {
+        ShotEvent e = shot(false, 0.1).withRealModelProbability(0.9);
+        assertEquals(0.9, ShotSession.decidingProbability(e, true), 1e-9);
+        assertEquals(0.1, ShotSession.decidingProbability(e, false), 1e-9);
+        assertEquals(0.1, ShotSession.decidingProbability(shot(false, 0.1), true), 1e-9);    // no real-shot model
+        assertTrue(ShotSession.modelRule(e, ShotSession.decidingProbability(e, true), SIDE, true, 0.2, 2.5).made);
+    }
+
+    /** The old form of the call: decide by the event's simulation-model probability. */
+    private static ShotEvent modelRule(ShotEvent e, int camera, boolean enabled, double minRadial, double maxRadialForMake) {
+        return ShotSession.modelRule(e, e.modelMakeProbability, camera, enabled, minRadial, maxRadialForMake);
     }
 }

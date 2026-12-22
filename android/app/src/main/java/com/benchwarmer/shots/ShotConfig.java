@@ -33,6 +33,14 @@ public final class ShotConfig {
     public boolean modelDecidesOffCentre = true;
 
     /**
+     * WHICH model decides when {@link #modelDecidesOffCentre} is on: true = the one trained on real labelled shots (recorded as "model2"
+     * in the session file), false = the older one trained on simulated shots. On the two sessions neither had seen (2026-12-14 and 12-21,
+     * model alone) the real-shot model was right on 123 of 132 shots, the app as it then ran on 117. Switched on 2026-12-23.
+     * Falls back to the simulation model if there is no real-shot model.
+     */
+    public boolean realModelDecides = true;
+
+    /**
      * Guard for {@link #modelDecidesOffCentre}: the model may only turn the rules' MISS into a MAKE if the ball was measured within this many
      * rim widths of the ring centre while at ring height (feature min_radial; 10 = never seen there). 0 = guard off.
      * Evidence (2026-12-13, three labelled sideline sessions, 14 model overrules): of the 7 overrules miss -> make, the 3 real makes had
@@ -80,8 +88,11 @@ public final class ShotConfig {
      * Evidence: all 78 real misses that the rules called MISS had at least 5 measured points (median 13, 10th percentile 9); 6 of the 15
      * non-shots had fewer than 4 (they were MISS: timeout / came down); the threshold 4 sits in the gap (non-shots 1,2,3,3,3,3 | 4,4 | real
      * misses 5 and more). Makes are never dropped by this (5 real swishes had fewer than 4 points). 0 = off.
+     * <p>
+     * Lowered from 4 to 3 on 2026-12-23: in poor light (12-21 session) three real shots were seen in only 3 frames each and were dropped.
+     * On all sideline sessions 3 keeps them and lets 4 more non-shots be counted (none as a make).
      */
-    public int throwMinPointsForMiss = 4;
+    public int throwMinPointsForMiss = 3;
 
     /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at

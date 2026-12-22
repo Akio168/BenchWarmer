@@ -175,7 +175,8 @@ public final class ShotSession {
                 return null;
             }
             e = centreRule(e, cameraIndex == CameraPosition.CENTER.ordinal(), shotCfg.lostBallNearRimIsMakeAtCentre);
-            e = modelRule(e, cameraIndex, shotCfg.modelDecidesOffCentre, ShotFeatures.value(lastFeatures, "min_radial"), shotCfg.modelMakeMaxRadial);
+            e = modelRule(e, decidingProbability(e, shotCfg.realModelDecides), cameraIndex, shotCfg.modelDecidesOffCentre,
+                    ShotFeatures.value(lastFeatures, "min_radial"), shotCfg.modelMakeMaxRadial);
             e = rattleRule(e, cameraIndex, shotCfg.rimRattleBounces, ShotFeatures.value(lastFeatures, "n_bounces"));
             stats.add(e);
             lastShot = e;
@@ -207,12 +208,17 @@ public final class ShotSession {
      * Guard (see {@link ShotConfig#modelMakeMaxRadial}): MISS -> MAKE only if the ball was seen near the ring (minRadial <= maxRadialForMake;
      * a NaN radius, i.e. no features, does not pass); 0 switches the guard off.
      */
-    static ShotEvent modelRule(ShotEvent e, int cameraIndex, boolean enabled, double minRadial, double maxRadialForMake) {
-        if (!enabled || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || Double.isNaN(e.modelMakeProbability)) return e;
-        boolean modelSaysMake = e.modelMakeProbability >= 0.5;
+    static ShotEvent modelRule(ShotEvent e, double probability, int cameraIndex, boolean enabled, double minRadial, double maxRadialForMake) {
+        if (!enabled || cameraIndex < 0 || cameraIndex == CameraPosition.CENTER.ordinal() || Double.isNaN(probability)) return e;
+        boolean modelSaysMake = probability >= 0.5;
         if (modelSaysMake == e.made) return e;
         if (modelSaysMake && maxRadialForMake > 0 && !(minRadial <= maxRadialForMake)) return e;      // no sign that the ball reached the ring
         return e.withVerdict(modelSaysMake, "model overruled the rules (" + e.reason + ")");
+    }
+
+    /** The opinion that counts: the real-shot model's if wanted and there is one, else the simulation model's (NaN = no model). */
+    static double decidingProbability(ShotEvent e, boolean useReal) {
+        return useReal && !Double.isNaN(e.modelRealProbability) ? e.modelRealProbability : e.modelMakeProbability;
     }
 
     /**

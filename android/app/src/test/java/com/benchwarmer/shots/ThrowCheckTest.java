@@ -95,11 +95,10 @@ public class ThrowCheckTest {
         List<TrackPoint> w = new ArrayList<>();
         w.add(pt(0.0, 0, -0.5, true));
         w.add(pt(0.07, 0, -1.0, true));
-        w.add(pt(0.14, 0, -1.2, true));
         assertEquals(ThrowCheck.Verdict.NOT_A_THROW, judge(w, false));
-        List<TrackPoint> four = new ArrayList<>(w);
-        four.add(pt(0.21, 0, -1.0, true));
-        assertTrue(judge(four, false) != ThrowCheck.Verdict.NOT_A_THROW);
+        List<TrackPoint> three = new ArrayList<>(w);
+        three.add(pt(0.14, 0, -1.2, true));                  // 3 sightings are enough (poor light, 2026-12-21)
+        assertTrue(judge(three, false) != ThrowCheck.Verdict.NOT_A_THROW);
     }
 
     @Test
