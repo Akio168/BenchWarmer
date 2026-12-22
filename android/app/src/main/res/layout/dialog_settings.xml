@@ -14,6 +14,30 @@
         android:paddingEnd="24dp">
 
         <Button
+            android:id="@+id/settingSpeech"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="The phone says make or miss and the score after every shot (media volume)."
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/settingCountdown"
+            style="@style/SettingButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Time to walk to your spot after tapping Start. Beeps at the end."
+            android:textSize="12sp" />
+
+        <Button
             android:id="@+id/settingCamera"
             style="@style/SettingButton"
             android:layout_width="match_parent"
