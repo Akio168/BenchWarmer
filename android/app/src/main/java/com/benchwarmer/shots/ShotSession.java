@@ -90,6 +90,7 @@ public final class ShotSession {
     private final Deque<TrackPoint> trail = new ArrayDeque<>();   // in steady (reference) coordinates
     private TrackPoint ball;                                       // in steady (reference) coordinates
     private boolean paused;
+    private boolean counting = true;                               // false before Start and after End: track, but count nothing
     private ShotEvent lastShot;
     private double lastT;
     private double firstT = Double.NaN;               // time of the first frame of this session
@@ -162,8 +163,8 @@ public final class ShotSession {
             trail.addLast(ball);
             if (trail.size() > TRAIL_LENGTH) trail.removeFirst();
         }
-        if (cameraMoving) {
-            detector.reset();          // drop the shot in progress: can't judge it reliably
+        if (cameraMoving || !counting) {
+            detector.reset();          // drop the shot in progress: can't judge it reliably, or nobody asked for it to be counted
             return null;
         }
         ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
@@ -360,6 +361,31 @@ public final class ShotSession {
 
     public void setModel(MakeMissModel m) {
         model = m;
+    }
+
+    /**
+     * Start / End of a shooting session. While counting is off the rim and ball are still tracked (so the rim is already locked at
+     * Start), but no shot is counted and a shot in progress is dropped. On by default (replay and tests). Not changed by reset().
+     */
+    public void setCounting(boolean on) {
+        counting = on;
+        if (!on) detector.reset();
+    }
+
+    public boolean isCounting() {
+        return counting;
+    }
+
+    /** The Start button: score back to 0/0 and counting on. Unlike reset() the locked rim and the ball track are kept. */
+    public void startSession() {
+        detector.reset();
+        stats.reset();
+        trail.clear();
+        history.clear();
+        firstT = Double.NaN;
+        lastShot = null;
+        dropped = null;
+        counting = true;
     }
 
     /** Starts a new session: score back to 0/0, rim and ball forgotten. */

@@ -33,6 +33,8 @@ import com.benchwarmer.camera.CameraSession;
 import com.benchwarmer.camera.FpsCounter;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
+import com.benchwarmer.data.SessionRecord;
+import com.benchwarmer.ui.HistoryRows;
 import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtCalibration;
@@ -76,7 +78,8 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private CameraPosition cameraPosition = CameraPosition.BEHIND;
     private int analysisWidth = 640;
-    private ShotSession.Snapshot lastShots;     // the newest score etc., for the summary (UI thread only)
+    private boolean sessionRunning;             // between Start and End, as last reported by the pipeline (UI thread only)
+    private boolean capturing;                  // framing the calibration picture: the session buttons are hidden
     private boolean uiDemo;                     // look at the design with made-up numbers (adb extra "ui_demo")
     private static final String PREF_COURT_TYPE = "court_type";
     private static final String PREF_CALIBRATION = "court_calibration";
@@ -164,6 +167,7 @@ public class MainActivity extends AppCompatActivity {
         pipeline.setCameraPosition(cameraPosition);
         cameraSession.setAnalysisWidth(analysisWidth);
         courtType = CourtModel.Type.fromName(prefs.getString(PREF_COURT_TYPE, null));
+        pipeline.setCourtName(courtType.name());
         CourtCalibration saved = CourtCalibration.fromText(prefs.getString(PREF_CALIBRATION, null));
         if (saved != null && saved.frameWidth == analysisWidth) {
             calibration = saved;                                    // same tripod set-up assumed: picture size unchanged
@@ -180,6 +184,8 @@ public class MainActivity extends AppCompatActivity {
             pipeline.requestDiscardLastShot();
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
+        findViewById(R.id.startButton).setOnClickListener(v -> pipeline.requestStart());
+        findViewById(R.id.endButton).setOnClickListener(v -> pipeline.requestEnd());
         // Hamburger menu (top left): everything that isn't needed while the ball is flying.
         blockNote = prefs.getString(PREF_NOTE, "");
         pipeline.setBlockNote(blockNote);
@@ -192,7 +198,10 @@ public class MainActivity extends AppCompatActivity {
                 if (id == R.id.menu_home) LaunchActivity.openFrom(this);       // back to the start screen: Shot tracker / Dribble trainer
                 else if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
                 else if (id == R.id.menu_notshot) pipeline.requestDiscardLastShot();
-                else if (id == R.id.menu_end) showSessionSummary();
+                else if (id == R.id.menu_end) {
+                    if (sessionRunning) pipeline.requestEnd();
+                    else Toast.makeText(this, "No session running", Toast.LENGTH_SHORT).show();
+                } else if (id == R.id.menu_history) startActivity(new Intent(this, HistoryActivity.class));
                 else if (id == R.id.menu_map) showShotMap();
                 else if (id == R.id.menu_calibrate) enterCaptureMode();
                 else if (id == R.id.menu_note) showNoteDialog();
@@ -221,22 +230,29 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** The summary of the session so far, with the choice to start a new one. */
-    private void showSessionSummary() {
-        ShotSession.Snapshot s = uiDemo ? ShotSession.demo() : lastShots;
-        if (s == null) {
-            Toast.makeText(this, "No shots yet", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String text = SessionSummary.headline(s.makes, s.attempts) + "\n\n"
-                + SessionSummary.details(s.makes, s.attempts, s.sessionSeconds, s.bestStreak);
-        new MaterialAlertDialogBuilder(this)
+    /** Shown after End. The session is already saved (if it had at least one shot). */
+    private void showSessionSummary(SessionRecord r) {
+        if (isFinishing() || isDestroyed()) return;       // the user left right after End; the session is already saved
+        String text = SessionSummary.headline(r.makes, r.attempts) + "\n\n"
+                + SessionSummary.details(r.makes, r.attempts, r.durationSec, r.bestStreak)
+                + (r.attempts > 0 ? "\n\nSaved to History." : "");
+        MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("Session summary")
                 .setMessage(text)
-                .setPositiveButton("New session", (d, w) -> pipeline.resetSession())
-                .setNegativeButton("Keep shooting", null)
-                .setNeutralButton("Shot map", (d, w) -> showShotMap())
-                .show();
+                .setPositiveButton("Done", null);
+        if (r.attempts > 0) {
+            dialog.setNeutralButton("Shot map", (d, w) -> HistoryActivity.openMap(this, r))
+                    .setNegativeButton("History", (d, w) -> startActivity(new Intent(this, HistoryActivity.class)));
+        }
+        dialog.show();
+    }
+
+    /** Start before a session, End and "Fix last" during one. */
+    private void showSessionButtons() {
+        findViewById(R.id.startButton).setVisibility(!sessionRunning && !capturing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.startHint).setVisibility(!sessionRunning && !capturing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.endButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.fixButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
     }
 
     /** Opens the shot map with the located shots of this session. */
@@ -253,6 +269,7 @@ public class MainActivity extends AppCompatActivity {
     private void setCalibration(CourtCalibration c) {
         calibration = c;
         pipeline.setCalibration(c);
+        pipeline.setCourtName(courtType.name());
         SharedPreferences.Editor e = prefs.edit().putString(PREF_COURT_TYPE, courtType.name());
         if (c == null) e.remove(PREF_CALIBRATION);
         else e.putString(PREF_CALIBRATION, c.toText());
@@ -294,14 +311,16 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.captureHint).setVisibility(View.VISIBLE);
         findViewById(R.id.captureBar).setVisibility(View.VISIBLE);
         findViewById(R.id.menuButton).setVisibility(View.GONE);
-        findViewById(R.id.fixButton).setVisibility(View.GONE);
+        capturing = true;
+        showSessionButtons();
     }
 
     private void exitCaptureMode() {
         findViewById(R.id.captureHint).setVisibility(View.GONE);
         findViewById(R.id.captureBar).setVisibility(View.GONE);
         findViewById(R.id.menuButton).setVisibility(View.VISIBLE);
-        findViewById(R.id.fixButton).setVisibility(View.VISIBLE);
+        capturing = false;
+        showSessionButtons();
     }
 
     /** The shutter was pressed: asks for a frozen picture; when it arrives (next camera frame) the calibration screen opens. */
@@ -332,6 +351,7 @@ public class MainActivity extends AppCompatActivity {
         };
         refresh.run();
         cam.setOnClickListener(v -> {
+            if (refuseWhileRunning()) return;
             cameraPosition = cameraPosition.next();
             prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
             pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
@@ -339,6 +359,7 @@ public class MainActivity extends AppCompatActivity {
             refresh.run();
         });
         res.setOnClickListener(v -> {
+            if (refuseWhileRunning()) return;
             analysisWidth = ANALYSIS_WIDTHS[(indexOf(ANALYSIS_WIDTHS, analysisWidth) + 1) % ANALYSIS_WIDTHS.length];
             prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
             cameraSession.setAnalysisWidth(analysisWidth);
@@ -360,10 +381,12 @@ public class MainActivity extends AppCompatActivity {
                 }
             } else {
                 prefs.edit().putString(PREF_COURT_TYPE, courtType.name()).apply();
+                pipeline.setCourtName(courtType.name());
             }
             refresh.run();
         });
         det.setOnClickListener(v -> {
+            if (refuseWhileRunning()) return;                 // a new model would start a new recording file
             pipeline.cycleDetector();
             refresh.run();
         });
@@ -378,6 +401,12 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    /** A new camera set-up would restart the score in the middle of a session: ask for End first. */
+    private boolean refuseWhileRunning() {
+        if (sessionRunning) Toast.makeText(this, "End the session first", Toast.LENGTH_SHORT).show();
+        return sessionRunning;
+    }
+
     private static int indexOf(int[] values, int value) {
         for (int i = 0; i < values.length; i++) if (values[i] == value) return i;
         return 0;
@@ -390,6 +419,7 @@ public class MainActivity extends AppCompatActivity {
      * An "Intent" is Android's message for starting a screen; "extras" are values attached to it.
      */
     private void applyBenchmarkExtras(Intent intent) {
+        if (intent != null && intent.hasExtra("autostart")) pipeline.requestStart();             // scripted runs: no tap needed
         if (intent != null && intent.hasExtra("roi")) pipeline.setForceRoi(true);                 // crop pass every frame (benchmark)
         if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
         if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
@@ -438,11 +468,23 @@ public class MainActivity extends AppCompatActivity {
             if (++hudFrames % 30 == 0) {
                 Log.i("Bench", "Thermal: " + thermalStatus());
             }
+            // Save the history here, on the analysis thread: it is off the UI thread, and it also happens if the screen is closing.
+            if (result.historyUpdate != null) {
+                try {
+                    HistoryRows.store(this).save(result.historyUpdate);
+                } catch (java.io.IOException e) {
+                    Log.e(TAG, "Could not save the session to the history", e);
+                }
+            }
             // Views may only be changed on the UI thread, so hand the update over to it.
             runOnUiThread(() -> {
                 overlayView.setResult(result);
                 statusText.setText(hud);
-                lastShots = result.shots;
+                if (sessionRunning != result.sessionRunning) {
+                    sessionRunning = result.sessionRunning;
+                    showSessionButtons();
+                }
+                if (result.sessionEnded && result.historyUpdate != null) showSessionSummary(result.historyUpdate);
                 if (result.snapshotPath != null && waitingForSnapshot) {
                     waitingForSnapshot = false;
                     calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)

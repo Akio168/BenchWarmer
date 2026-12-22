@@ -19,6 +19,7 @@ import com.benchwarmer.shots.DetectionLog;
 import com.benchwarmer.shots.ShotDetector;
 import com.benchwarmer.shots.ShotEvent;
 import com.benchwarmer.shots.ShotSession;
+import com.benchwarmer.data.SessionRecord;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -38,6 +39,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -111,10 +113,16 @@ public final class VisionPipeline implements AutoCloseable {
         public final String userEdit;              // message when the user's "fix last shot" was applied in this frame, else null
         public final String snapshotPath;          // the frozen picture saved for the court calibration (when asked for), else null
         public final double snapshotOffsetX, snapshotOffsetY;   // camera shake offset of that picture
+        public final boolean sessionRunning;       // between Start and End
+        public final boolean sessionEnded;         // true in the one frame where End took effect
+        public final SessionRecord historyUpdate;  // the session as it should now be saved (after a shot, a correction or End), else null
 
         FrameResult(int w, int h, List<Detection> detections, PoseResult pose, String hud,
                     ShotSession.Snapshot shots, String userEdit, String snapshotPath, double snapshotOffsetX,
-                    double snapshotOffsetY) {
+                    double snapshotOffsetY, boolean sessionRunning, boolean sessionEnded, SessionRecord historyUpdate) {
+            this.sessionRunning = sessionRunning;
+            this.sessionEnded = sessionEnded;
+            this.historyUpdate = historyUpdate;
             this.snapshotPath = snapshotPath;
             this.snapshotOffsetX = snapshotOffsetX;
             this.snapshotOffsetY = snapshotOffsetY;
@@ -178,6 +186,12 @@ public final class VisionPipeline implements AutoCloseable {
     // Shot tracking (Phase 3). Used only on the analysis thread; the UI asks for a reset via a flag.
     private final ShotSession shotSession = new ShotSession();
     private volatile boolean resetRequested = false;
+    // Start / End buttons. The UI thread only raises a flag; the analysis thread acts on it (getAndSet reads and clears in one step).
+    private final AtomicBoolean startRequested = new AtomicBoolean(false);
+    private final AtomicBoolean endRequested = new AtomicBoolean(false);
+    private boolean sessionRunning;                  // analysis thread: between Start and End
+    private long sessionStartedMillis;               // analysis thread: wall clock at Start (identifies the history entry)
+    private volatile String courtName = "FIBA";      // CourtModel.Type name, for the history entry
 
     /**
      * Session recorder: every frame's detections go to a CSV so a court session can be replayed on
@@ -283,6 +297,7 @@ public final class VisionPipeline implements AutoCloseable {
 
     public VisionPipeline(Context context) {
         this.context = context.getApplicationContext();
+        shotSession.setCounting(false);             // nothing is counted or recorded until the Start button
         // Every .tflite file found in assets/ becomes a choice, once on GPU and once on CPU.
         List<String> models = new ArrayList<>();
         try {
@@ -372,6 +387,21 @@ public final class VisionPipeline implements AutoCloseable {
     /** Called from the UI thread (button tap). Takes effect on the next frame. */
     public void cycleDetector() {
         requestedDetector = (requestedDetector + 1) % detectorOptions.size();
+    }
+
+    /** UI thread: Start button. Score 0/0, counting and recording on, from the next frame. */
+    public void requestStart() {
+        startRequested.set(true);
+    }
+
+    /** UI thread: End button. The session is finished, saved to the history and counting stops. */
+    public void requestEnd() {
+        endRequested.set(true);
+    }
+
+    /** UI thread: the court lines in use, stored with each history entry so its shot map is drawn the same way. */
+    public void setCourtName(String name) {
+        courtName = name;
     }
 
     /** Called from the UI thread (Reset button): start a new shooting session on the next frame. */
@@ -517,7 +547,14 @@ public final class VisionPipeline implements AutoCloseable {
         boolean newSession = resetRequested || camera != sessionCamera
                 || uprightW != sessionFrameW || uprightH != sessionFrameH;
         resetRequested = false;
+        SessionRecord historyUpdate = null;
+        boolean sessionEnded = false;
         if (newSession) {
+            if (sessionRunning) {                     // the screen blocks these changes while running; if one slips through, save first
+                historyUpdate = buildRecord();
+                sessionEnded = true;
+                stopSession();
+            }
             if (uprightW != sessionFrameW) shotSession.setFrameWidth(uprightW);   // tracker settings are in 640-px units
             shotSession.reset();
             shotSession.setCameraPosition(camera);   // the make/miss model uses it as an input
@@ -533,6 +570,23 @@ public final class VisionPipeline implements AutoCloseable {
             sessionFrameH = uprightH;
             Log.i(TAG, "New shot session: camera=" + camera.tag() + ", frames " + uprightW + "x" + uprightH);
         }
+        if (startRequested.getAndSet(false) && !sessionRunning) {
+            shotSession.startSession();
+            synchronized (shotSpots) {
+                shotSpots.clear();
+            }
+            closeRecorder();                        // the next frame starts a new recording file for this session
+            recorderFile = "";
+            sessionStartedMillis = System.currentTimeMillis();
+            sessionRunning = true;
+            Log.i(TAG, "Shot session started");
+        }
+        if (endRequested.getAndSet(false) && sessionRunning) {
+            historyUpdate = buildRecord();
+            sessionEnded = true;
+            stopSession();
+            Log.i(TAG, "Shot session ended: " + shotSession.makes() + "/" + shotSession.attempts());
+        }
         String userEdit = applyPendingEdit();
         double t = timestampMs / 1000.0;
         ShotEvent shot = shotSession.update(t, detections, cameraMoving);
@@ -543,8 +597,11 @@ public final class VisionPipeline implements AutoCloseable {
         ShotSession.Snapshot snapshot = shotSession.snapshot();
         if (personsActive) trackShooter(t, detections, snapshot);
         if (shot != null) addShotSpot(shot, uprightW, uprightH);
-        record(frame, rotation, t, detections, cameraMoving, shot, dropped,
-                snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
+        if (sessionRunning) {
+            record(frame, rotation, t, detections, cameraMoving, shot, dropped,
+                    snapshot.phase != ShotDetector.Phase.IDLE, uprightW, uprightH);
+            if (shot != null || userEdit != null) historyUpdate = buildRecord();   // saved after every shot: a crash loses nothing
+        }
         String snapshotPath = null;
         double snapOffX = 0, snapOffY = 0;
         if (snapshotRequested) {                      // a frozen picture for the court calibration
@@ -560,7 +617,8 @@ public final class VisionPipeline implements AutoCloseable {
             Log.i(TAG, hud.replace("\n", " | "));
         }
         return new FrameResult(uprightW, uprightH, displayDetections,
-                pose != null ? lastPose : null, hud, snapshot, userEdit, snapshotPath, snapOffX, snapOffY);
+                pose != null ? lastPose : null, hud, snapshot, userEdit, snapshotPath, snapOffX, snapOffY,
+                sessionRunning, sessionEnded, historyUpdate);
     }
 
     /**
@@ -768,10 +826,31 @@ public final class VisionPipeline implements AutoCloseable {
         }
     }
 
+    /** Stops counting and closes the recording. The score stays on the screen until the next Start. */
+    private void stopSession() {
+        sessionRunning = false;
+        shotSession.setCounting(false);
+        closeRecorder();
+    }
+
+    /** The running session as a history entry. */
+    private SessionRecord buildRecord() {
+        ShotSession.Snapshot s = shotSession.snapshot();
+        List<SessionRecord.Spot> spots = new ArrayList<>();
+        synchronized (shotSpots) {
+            for (ShotMapStats.Spot spot : shotSpots) {
+                if (spot != null) spots.add(new SessionRecord.Spot(spot.x, spot.y, spot.made));
+            }
+        }
+        return new SessionRecord(sessionStartedMillis, s.sessionSeconds, s.makes, s.attempts, s.bestStreak,
+                sessionCamera.tag(), courtName, recorderFile, spots);
+    }
+
     /** Applies the user's "fix last shot" tap, if any. Returns a message for the screen, or null. */
     private String applyPendingEdit() {
         int edit = pendingEdit.getAndSet(EDIT_NONE);
         if (edit == EDIT_NONE) return null;
+        if (!sessionRunning) return "Start a session first";       // after End the recording is closed: a change would not be saved
         if (edit == EDIT_FLIP) {
             ShotEvent fixed = shotSession.flipLastShot();
             if (fixed == null) return "No shot to fix yet";

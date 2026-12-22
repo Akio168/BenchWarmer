@@ -65,7 +65,12 @@ public class ShotMapView extends View {
         super.onDraw(canvas);
         double xMin = -court.halfWidth, xMax = court.halfWidth;
         double yMin = court.baselineY(), yMax = Math.min(court.centreLineY(), SHOW_UP_TO);
-        float pad = 10 * dp;
+        // The same view draws the full-screen map and the small pictures in the history list: marks and lines shrink with it.
+        float shrink = Math.min(1f, getWidth() / (320 * dp));
+        linePaint.setStrokeWidth(Math.max(1f, 2 * dp * shrink));
+        missPaint.setStrokeWidth(Math.max(1.5f, 3 * dp * shrink));
+        ringPaint.setStrokeWidth(Math.max(0.5f, 1.5f * dp * shrink));
+        float pad = 10 * dp * shrink;
         float scale = (float) Math.min((getWidth() - 2 * pad) / (xMax - xMin), (getHeight() - 2 * pad) / (yMax - yMin));
         float left = (getWidth() - (float) (xMax - xMin) * scale) / 2f;
         float bottom = getHeight() - pad;
@@ -97,7 +102,7 @@ public class ShotMapView extends View {
         canvas.restore();
 
         // The shots.
-        float r = 7 * dp;
+        float r = Math.max(2.5f * dp, 7 * dp * shrink);
         for (ShotMapStats.Spot s : spots) {
             if (!court.isOnCourt(s.x, s.y) || s.y > yMax) continue;
             float px = map(s.x, xMin, left, scale), py = mapY(s.y, yMin, bottom, scale);
