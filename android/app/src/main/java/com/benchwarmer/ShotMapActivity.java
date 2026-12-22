@@ -28,7 +28,8 @@ import java.util.Random;
 public class ShotMapActivity extends AppCompatActivity {
 
     public static final String EXTRA_XS = "xs", EXTRA_YS = "ys", EXTRA_MADE = "made", EXTRA_COURT = "court",
-            EXTRA_CALIBRATED = "calibrated", EXTRA_DEMO = "demo", EXTRA_SHOTS_TOTAL = "shots_total";
+            EXTRA_CALIBRATED = "calibrated", EXTRA_DEMO = "demo", EXTRA_SHOTS_TOTAL = "shots_total",
+            EXTRA_TITLE = "title";      // opened from the history: the session's date and score
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,8 +57,11 @@ public class ShotMapActivity extends AppCompatActivity {
         }
 
         ((ShotMapView) findViewById(R.id.shotMapView)).setData(court, stats.spots());
-        ((TextView) findViewById(R.id.mapStats)).setText(describe(stats, in.getBooleanExtra(EXTRA_CALIBRATED, false),
-                in.getIntExtra(EXTRA_SHOTS_TOTAL, 0), demo));
+        String title = in.getStringExtra(EXTRA_TITLE);
+        if (title != null) ((TextView) findViewById(R.id.mapTitle)).setText(title);
+        ((TextView) findViewById(R.id.mapStats)).setText(title != null && stats.spots().isEmpty()
+                ? "No shot positions were recorded in this session.\n\nFor a map next time: calibrate the court before you tap Start."
+                : describe(stats, in.getBooleanExtra(EXTRA_CALIBRATED, false), in.getIntExtra(EXTRA_SHOTS_TOTAL, 0), demo));
         findViewById(R.id.mapClose).setOnClickListener(v -> finish());
     }
 

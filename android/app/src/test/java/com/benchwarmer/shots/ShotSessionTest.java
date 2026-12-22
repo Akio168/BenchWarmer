@@ -209,4 +209,40 @@ public class ShotSessionTest {
         l.add(d);
         return l;
     }
+
+    /** Feeds one simulated make through a session, starting at time t0; returns the events. */
+    private static List<ShotEvent> playMake(ShotSession session, double t0) {
+        BallPathSim sim = new BallPathSim(150, 380).hold(1.0).shotThrough(100, RIM_CX, RIM_LINE, 0.6).hold(2.0);
+        List<ShotEvent> events = new ArrayList<>();
+        for (BallPathSim.Frame f : sim.frames) {
+            List<Detection> dets = new ArrayList<>();
+            dets.add(RIM);
+            if (f.visible && f.y < 480) dets.add(BallPathSim.ball(f.x, f.y, 0.8f));
+            ShotEvent e = session.update(t0 + f.t, dets);
+            if (e != null) events.add(e);
+        }
+        return events;
+    }
+
+    @Test
+    public void beforeStartNothingIsCounted_startCounts_endStopsCounting() {
+        ShotSession session = new ShotSession();
+        session.setCounting(false);
+        assertEquals(0, playMake(session, 0).size());                 // watching only
+        assertEquals(0, session.attempts());
+        assertTrue("the rim should already be locked before Start", session.liveRim() != null);
+
+        session.startSession();
+        assertEquals(1, playMake(session, 100).size());
+        assertEquals(1, session.attempts());
+
+        session.setCounting(false);                                   // End
+        assertEquals(0, playMake(session, 200).size());
+        assertEquals("the finished score stays on screen", 1, session.attempts());
+
+        session.startSession();                                       // the next session begins at 0/0
+        assertEquals(0, session.attempts());
+        assertEquals(1, playMake(session, 300).size());
+        assertEquals(1, session.attempts());
+    }
 }

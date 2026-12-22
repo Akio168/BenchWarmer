@@ -93,7 +93,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Counts makes and misses live and maps your shots"
+                        android:text="Start, shoot, End: makes, misses and a shot map"
                         android:textColor="#C9D1E3"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -150,7 +150,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Counts your dribbles in a timed round"
+                        android:id="@+id/dribbleSubtitle"
+                        android:text="Timed, free and star-catching modes"
                         android:textColor="#C9D1E3"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -160,5 +161,16 @@
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_chevron" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>    </androidx.constraintlayout.widget.ConstraintLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <include
+            layout="@layout/view_home_history"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/openDribble"
+            app:layout_constraintWidth_max="420dp" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 </ScrollView>
