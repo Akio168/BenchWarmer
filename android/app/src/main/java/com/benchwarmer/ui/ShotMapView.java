@@ -54,6 +54,19 @@ public class ShotMapView extends View {
         ringPaint.setColor(Color.argb(200, 0, 0, 0));
     }
 
+    private float reveal = 1f;                  // part of the shots drawn so far (for the start screen's drop-in)
+
+    /** Makes the shots appear one after the other, in the order they were taken. */
+    public void animateShots() {
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(800);
+        a.addUpdateListener(v -> {
+            reveal = (float) v.getAnimatedValue();
+            invalidate();
+        });
+        a.start();
+    }
+
     public void setData(CourtModel court, List<ShotMapStats.Spot> spots) {
         this.court = court;
         this.spots = spots;
@@ -103,7 +116,7 @@ public class ShotMapView extends View {
 
         // The shots.
         float r = Math.max(2.5f * dp, 7 * dp * shrink);
-        for (ShotMapStats.Spot s : spots) {
+        for (ShotMapStats.Spot s : spots.subList(0, (int) Math.ceil(spots.size() * reveal))) {
             if (!court.isOnCourt(s.x, s.y) || s.y > yMax) continue;
             float px = map(s.x, xMin, left, scale), py = mapY(s.y, yMin, bottom, scale);
             if (s.made) {

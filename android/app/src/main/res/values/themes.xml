@@ -1,45 +1,74 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.BenchWarmer" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+    <!-- Always dark: the screens sit on a navy court colour or over the camera. -->
+    <style name="Base.Theme.BenchWarmer" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/ball_orange</item>
+        <item name="colorOnPrimary">@color/court_night</item>
+        <item name="colorSecondaryContainer">@color/court_surface_high</item>
+        <item name="colorOnSecondaryContainer">@color/white</item>
+        <item name="colorSurface">@color/court_night</item>
+        <item name="colorOnSurface">@color/white</item>
+        <item name="colorOnSurfaceVariant">@color/text_soft</item>
+        <item name="colorSurfaceContainer">@color/court_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/court_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/court_surface_high</item>
+        <item name="colorOutline">#59FFFFFF</item>
+        <item name="android:windowBackground">@color/court_night</item>
     </style>
 
     <style name="Theme.BenchWarmer" parent="Base.Theme.BenchWarmer" />
 
-    <!-- The big buttons at the bottom of the shooting screen: easy to hit with a phone on a tripod. -->
+    <!-- The one main action of a screen. -->
     <style name="PrimaryAction" parent="Widget.Material3.Button">
         <item name="android:layout_margin">6dp</item>
         <item name="android:minHeight">56dp</item>
         <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:maxLines">1</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
 
     <style name="TonalAction" parent="Widget.Material3.Button.TonalButton">
         <item name="android:layout_margin">6dp</item>
         <item name="android:minHeight">56dp</item>
         <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:maxLines">1</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="backgroundTint">@color/button_tonal</item>
+        <item name="strokeColor">#33FFFFFF</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:stateListAnimator">@animator/press_scale</item>
+    </style>
+
+    <!-- A choice among a few (dribble mode): the chosen one is orange ("selected" state, set in code). -->
+    <style name="ChoiceAction" parent="TonalAction">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="backgroundTint">@color/choice_background</item>
+        <item name="android:textColor">@color/choice_text</item>
     </style>
 
     <!-- Small button that doesn't hide much of the picture (menu, Fix last, shutter row). -->
     <style name="SmallAction" parent="Widget.Material3.Button.TonalButton">
-        <item name="android:minHeight">40dp</item>
+        <item name="android:minHeight">44dp</item>
         <item name="android:minWidth">0dp</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:maxLines">1</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">16dp</item>
         <!-- glass look over the camera picture: dark translucent fill, thin light outline, white text and icon -->
-        <item name="backgroundTint">#B3141B2E</item>
-        <item name="strokeColor">#66FFFFFF</item>
+        <item name="backgroundTint">#C2101B33</item>
+        <item name="strokeColor">#4DFFFFFF</item>
         <item name="strokeWidth">1dp</item>
         <item name="android:textColor">#FFFFFF</item>
         <item name="iconTint">#FFFFFF</item>
         <item name="iconSize">20dp</item>
         <item name="iconPadding">8dp</item>
+        <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
 
     <!-- A full-width choice button inside the settings dialog. -->
@@ -47,5 +76,7 @@
         <item name="android:layout_marginTop">10dp</item>
         <item name="android:textSize">15sp</item>
         <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="cornerRadius">16dp</item>
     </style>
 </resources>

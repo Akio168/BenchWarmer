@@ -42,13 +42,18 @@ public final class HistoryRows {
         return out;
     }
 
+    /** "14 min", or seconds for a very short session (not "14:00", which reads as a time of day). */
+    public static String length(SessionRecord r) {
+        return r.durationSec < 60 ? Math.round(r.durationSec) + " s" : Math.round(r.durationSec / 60) + " min";
+    }
+
     /** A row for {@code r}; the caller adds it to {@code parent} and sets the click listeners. */
     public static View row(LayoutInflater inflater, ViewGroup parent, SessionRecord r) {
         View row = inflater.inflate(R.layout.row_session, parent, false);
         ((ShotMapView) row.findViewById(R.id.rowMap)).setData(new CourtModel(CourtModel.Type.fromName(r.court)), spots(r));
         ((TextView) row.findViewById(R.id.rowDate)).setText(date(r));
         ((TextView) row.findViewById(R.id.rowScore)).setText(SessionSummary.headline(r.makes, r.attempts));
-        String detail = CameraPosition.fromTag(r.camera).label() + " · " + (r.durationSec < 60 ? Math.round(r.durationSec) + " s" : Math.round(r.durationSec / 60) + " min");
+        String detail = CameraPosition.fromTag(r.camera).label() + " · " + length(r);
         if (r.spots.isEmpty()) detail += " · no positions";
         ((TextView) row.findViewById(R.id.rowDetail)).setText(detail);
         return row;
