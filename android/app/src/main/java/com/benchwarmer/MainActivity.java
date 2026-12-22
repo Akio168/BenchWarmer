@@ -34,7 +34,9 @@ import com.benchwarmer.camera.FpsCounter;
 import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.data.SessionRecord;
+import com.benchwarmer.shots.CallText;
 import com.benchwarmer.ui.HistoryRows;
+import com.benchwarmer.ui.SpeechCaller;
 import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtCalibration;
@@ -78,6 +80,15 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private CameraPosition cameraPosition = CameraPosition.BEHIND;
     private int analysisWidth = 640;
+    private static final String PREF_SPEECH = "spoken_results", PREF_COUNTDOWN = "start_countdown_s";
+    private static final int[] COUNTDOWNS = {10, 5, 0};           // seconds; 0 = start at once
+
+    private SpeechCaller speech;
+    private final CallText callText = new CallText();
+    private boolean spokenResults;
+    private int countdownSeconds, secondsLeft;                    // secondsLeft > 0: the countdown is running
+    private final Runnable countdownTick = this::tickCountdown;
+
     private boolean sessionRunning;             // between Start and End, as last reported by the pipeline (UI thread only)
     private boolean capturing;                  // framing the calibration picture: the session buttons are hidden
     private boolean uiDemo;                     // look at the design with made-up numbers (adb extra "ui_demo")
@@ -184,7 +195,11 @@ public class MainActivity extends AppCompatActivity {
             pipeline.requestDiscardLastShot();
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
-        findViewById(R.id.startButton).setOnClickListener(v -> pipeline.requestStart());
+        speech = new SpeechCaller(this);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);     // the volume keys change our sounds
+        spokenResults = prefs.getBoolean(PREF_SPEECH, true);
+        countdownSeconds = prefs.getInt(PREF_COUNTDOWN, COUNTDOWNS[0]);
+        findViewById(R.id.startButton).setOnClickListener(v -> onStartTapped());
         findViewById(R.id.endButton).setOnClickListener(v -> pipeline.requestEnd());
         // Hamburger menu (top left): everything that isn't needed while the ball is flying.
         blockNote = prefs.getString(PREF_NOTE, "");
@@ -230,6 +245,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Says the new score, if it changed in this frame, or the result of the session that just ended. */
+    private void announce(VisionPipeline.FrameResult result) {
+        String sentence = null;
+        if (result.sessionEnded && result.historyUpdate != null) {
+            sentence = CallText.sessionOver(result.historyUpdate.makes, result.historyUpdate.attempts);
+            callText.reset();
+        } else if (result.sessionRunning) {
+            sentence = callText.update(result.shots.makes, result.shots.attempts, result.shots.streak);
+        } else {
+            callText.reset();
+        }
+        if (sentence != null && spokenResults) speech.say(sentence);
+    }
+
     /** Shown after End. The session is already saved (if it had at least one shot). */
     private void showSessionSummary(SessionRecord r) {
         if (isFinishing() || isDestroyed()) return;       // the user left right after End; the session is already saved
@@ -247,10 +276,49 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    /** Start begins the countdown; tapping again while it runs cancels it. */
+    private void onStartTapped() {
+        if (secondsLeft > 0) {
+            cancelCountdown();
+        } else if (countdownSeconds == 0) {
+            pipeline.requestStart();
+        } else {
+            secondsLeft = countdownSeconds;
+            showCountdown();
+            findViewById(R.id.startButton).postDelayed(countdownTick, 1000);
+        }
+    }
+
+    private void tickCountdown() {
+        secondsLeft--;
+        if (secondsLeft <= 0) {
+            speech.beep(true);
+            pipeline.requestStart();
+        } else {
+            if (secondsLeft <= 3) speech.beep(false);
+            findViewById(R.id.startButton).postDelayed(countdownTick, 1000);
+        }
+        showCountdown();
+    }
+
+    private void cancelCountdown() {
+        secondsLeft = 0;
+        findViewById(R.id.startButton).removeCallbacks(countdownTick);
+        showCountdown();
+    }
+
+    private void showCountdown() {
+        TextView big = findViewById(R.id.countdownText);
+        big.setText(String.valueOf(secondsLeft));
+        big.setVisibility(secondsLeft > 0 ? View.VISIBLE : View.GONE);
+        ((Button) findViewById(R.id.startButton)).setText(secondsLeft > 0 ? "Cancel" : "Start");
+        showSessionButtons();
+    }
+
     /** Start before a session, End and "Fix last" during one. */
     private void showSessionButtons() {
         findViewById(R.id.startButton).setVisibility(!sessionRunning && !capturing ? View.VISIBLE : View.GONE);
-        findViewById(R.id.startHint).setVisibility(!sessionRunning && !capturing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.startHint).setVisibility(!sessionRunning && !capturing && secondsLeft == 0 ? View.VISIBLE : View.GONE);
         findViewById(R.id.endButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
         findViewById(R.id.fixButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
     }
@@ -312,7 +380,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.captureBar).setVisibility(View.VISIBLE);
         findViewById(R.id.menuButton).setVisibility(View.GONE);
         capturing = true;
-        showSessionButtons();
+        cancelCountdown();
     }
 
     private void exitCaptureMode() {
@@ -335,6 +403,8 @@ public class MainActivity extends AppCompatActivity {
     private void showSettings() {
         final androidx.appcompat.app.AlertDialog[] settingsDialog = new androidx.appcompat.app.AlertDialog[1];
         View content = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
+        Button spoken = content.findViewById(R.id.settingSpeech);
+        Button countdown = content.findViewById(R.id.settingCountdown);
         Button cam = content.findViewById(R.id.settingCamera);
         Button res = content.findViewById(R.id.settingRes);
         Button det = content.findViewById(R.id.settingDetector);
@@ -342,6 +412,8 @@ public class MainActivity extends AppCompatActivity {
         Button calib = content.findViewById(R.id.settingCalibrate);
         Button court = content.findViewById(R.id.settingCourt);
         Runnable refresh = () -> {
+            spoken.setText("Spoken results: " + (spokenResults ? "on" : "off"));
+            countdown.setText("Start countdown: " + (countdownSeconds == 0 ? "off" : countdownSeconds + " s"));
             calib.setText(calibration == null ? "Calibrate court (not done)" : "Calibrate court (done) - tap to redo");
             court.setText("Court type: " + courtType.label());
             cam.setText("Camera position: " + cameraPosition.label());
@@ -350,6 +422,20 @@ public class MainActivity extends AppCompatActivity {
             pose.setText("Pose: " + pipeline.currentPoseLabel());
         };
         refresh.run();
+        spoken.setOnClickListener(v -> {
+            spokenResults = !spokenResults;
+            prefs.edit().putBoolean(PREF_SPEECH, spokenResults).apply();
+            if (spokenResults) {
+                if (speech.canSpeak()) speech.say("Spoken results on");       // lets the user check the volume
+                else Toast.makeText(this, "No English voice found. Check Settings > Text-to-speech.", Toast.LENGTH_LONG).show();
+            }
+            refresh.run();
+        });
+        countdown.setOnClickListener(v -> {
+            countdownSeconds = COUNTDOWNS[(indexOf(COUNTDOWNS, countdownSeconds) + 1) % COUNTDOWNS.length];
+            prefs.edit().putInt(PREF_COUNTDOWN, countdownSeconds).apply();
+            refresh.run();
+        });
         cam.setOnClickListener(v -> {
             if (refuseWhileRunning()) return;
             cameraPosition = cameraPosition.next();
@@ -484,6 +570,7 @@ public class MainActivity extends AppCompatActivity {
                     sessionRunning = result.sessionRunning;
                     showSessionButtons();
                 }
+                announce(result);
                 if (result.sessionEnded && result.historyUpdate != null) showSessionSummary(result.historyUpdate);
                 if (result.snapshotPath != null && waitingForSnapshot) {
                     waitingForSnapshot = false;
@@ -533,6 +620,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        cancelCountdown();                      // don't start a session while the screen is away
         motionMonitor.stop();
         super.onPause();
     }
@@ -540,6 +628,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        speech.close();
         // Close the models on the analysis thread, after any frame that is still running.
         cameraSession.shutdown(pipeline::close);
     }
