@@ -428,6 +428,8 @@ Don't start a phase until the previous one runs on the real phone.
 
 **2026-12-23 — approved and switched on:** `ShotConfig.realModelDecides` (sideline/behind: the model trained on real shots overrules the rules, same guard and rattle rule as before) and `throwMinPointsForMiss` 3. App on the sessions that model never saw: 12-14 71 -> 75 of 82, 12-21 46 -> 45 of 50 (together 117 -> 120 of 132; less than the model alone, 123, because the guard and rattle rule act on top). Other side rows in the scoreboard are now IN-SAMPLE for the deciding model: don't quote them. Next session is the real test.
 
+**2026-12-25 — camera set low: ball-size limit** – analysis in `docs/session_2026-12-25.md` (26 real shots judged from video, 20 counted, 24 false). New `ShotConfig.maxBallToRimWidth` 1.5 (all cameras): an attempt whose ball looks wider than 1.5 rim widths is dropped. Scoreboard: non-shots counted 10 -> 7, real shots found 457 -> 456. Replay of 12-25 sessions 1-3: 7 of 9 false shots gone, no real one; session 4's indoor ones not replayable (rim locked before Start). Open: red shirt taken for the ball, ball lost against banner/trees, height-independent detection (needs retraining at several heights).
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

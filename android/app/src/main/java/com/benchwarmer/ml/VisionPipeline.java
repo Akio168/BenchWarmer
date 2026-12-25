@@ -590,7 +590,7 @@ public final class VisionPipeline implements AutoCloseable {
         String userEdit = applyPendingEdit();
         double t = timestampMs / 1000.0;
         ShotEvent shot = shotSession.update(t, detections, cameraMoving);
-        ShotEvent dropped = shotSession.takeDropped();        // an attempt the throw check rejected (only goes into the recording)
+        ShotEvent dropped = shotSession.takeDropped();        // an attempt the ball-size or throw check rejected (only goes into the recording)
         if (shot != null) {
             Log.i(TAG, "Shot: " + shot + "  → " + shotSession.makes() + "/" + shotSession.attempts());
         }
@@ -1029,7 +1029,7 @@ public final class VisionPipeline implements AutoCloseable {
             int index = recorder.frames();          // this frame's number in the CSV (read BEFORE writing it)
             recorder.frame(t, detections, cameraMoving);
             if (shot != null) recorder.shot(shot);
-            if (dropped != null) recorder.dropped(dropped.attemptTime, "not a throw");
+            if (dropped != null) recorder.dropped(dropped.attemptTime, "not a shot");
             if (clips != null) clips.onFrame(frame, rotation, index, t, shotActive);
         } catch (IOException e) {
             Log.e(TAG, "Session recording failed, turning it off", e);
