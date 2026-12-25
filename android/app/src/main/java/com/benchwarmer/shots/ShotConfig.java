@@ -95,6 +95,13 @@ public final class ShotConfig {
     public int throwMinPointsForMiss = 3;
 
     /**
+     * An attempt whose ball looks wider than this many rim widths (median of the sightings above the rim around the attempt) is not a
+     * shot: the ball is close to the camera (held, dribbled, or something else that is ball-coloured), not at the basket. All cameras.
+     * 0 = off. 2026-12-25 (camera set low): real shots about 0.5-1.0, false attempts mostly 1.3-6.4.
+     */
+    public double maxBallToRimWidth = 1.5;
+
+    /**
      * Camera at half court (CENTER): when the rules cannot see how a shot ended - "timeout" or "decided after waiting at
      * the rim" - count it as a MAKE instead of a miss. OFF by default since 2026-12-08: with the rim crop pass the ball is found
      * much more often, and in the new centre session (50 labelled shots) 8 of 8 verdicts changed by this rule were wrong

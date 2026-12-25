@@ -170,7 +170,7 @@ public final class ShotSession {
         ShotEvent e = detector.update(t, ball, rimTracker.isLocked() ? rimTracker.referenceRim() : null);
         if (e != null) {
             e = withModelOpinion(e);                              // the model sees the rules' ORIGINAL verdict
-            if (notAThrow(e)) {
+            if (ballTooBig(e) || notAThrow(e)) {
                 dropped = e;                                      // not counted, not shown; the pipeline logs it ("#dropped")
                 return null;
             }
@@ -182,6 +182,19 @@ public final class ShotSession {
             lastShot = e;
         }
         return e;
+    }
+
+    /** Is the ball of this attempt far too big to be at the basket? See {@link ShotConfig#maxBallToRimWidth}. */
+    private boolean ballTooBig(ShotEvent e) {
+        if (shotCfg.maxBallToRimWidth <= 0 || lastRim == null) return false;
+        double ringY = lastRim.top + shotCfg.rimLineFraction * lastRim.height();
+        List<Double> sizes = new ArrayList<>();
+        for (TrackPoint p : lastWindow) {
+            if (p.measured && p.y < ringY && Math.abs(p.t - e.attemptTime) <= 0.6) sizes.add(p.size);
+        }
+        if (sizes.isEmpty()) return false;                        // nothing to judge by: keep the attempt
+        Collections.sort(sizes);
+        return sizes.get(sizes.size() / 2) > shotCfg.maxBallToRimWidth * lastRim.width();
     }
 
     /**
