@@ -19,12 +19,16 @@ public class SpeechCaller {
     private TextToSpeech tts;
     private boolean ready;                      // the voice engine starts in the background: nothing is said until it is up
     private ToneGenerator tones;
+    private boolean closed;                     // the screen went away: a late answer from the voice engine is ignored
 
     /** @param onNoVoice called (later, on the main thread) if the phone turns out to have no usable English voice */
     public SpeechCaller(Context context, Runnable onNoVoice) {
         tts = new TextToSpeech(context.getApplicationContext(), status -> {
+            // Android may rebuild the screen (e.g. when it turns to landscape). The old instance is closed by then, and
+            // its late answer must not raise a "no voice" warning.
+            if (closed) return;
             if (status != TextToSpeech.SUCCESS || tts == null) {
-                Log.w(TAG, "No speech engine on this phone");
+                Log.w(TAG, "No speech engine on this phone (status " + status + ")");
                 onNoVoice.run();
                 return;
             }
@@ -56,6 +60,7 @@ public class SpeechCaller {
     }
 
     public void close() {
+        closed = true;
         if (tts != null) {
             tts.stop();
             tts.shutdown();
