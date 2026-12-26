@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.os.PowerManager;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.text.InputType;
@@ -20,6 +21,7 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.camera.core.ImageProxy;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.camera.view.PreviewView;
@@ -164,6 +166,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);   // camera screens are always dark
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
@@ -489,6 +492,7 @@ public class MainActivity extends AppCompatActivity {
         MaterialSwitch spoken = content.findViewById(R.id.settingSpeech);
         spoken.setChecked(spokenResults);                  // set the state BEFORE listening, so opening changes nothing
         spoken.setOnCheckedChangeListener((v, on) -> {
+            tick(v);
             spokenResults = on;
             prefs.edit().putBoolean(PREF_SPEECH, on).apply();
             if (on) {
@@ -546,12 +550,14 @@ public class MainActivity extends AppCompatActivity {
         MaterialSwitch boxes = content.findViewById(R.id.settingBoxes);
         boxes.setChecked(prefs.getBoolean(PREF_BOXES, true));
         boxes.setOnCheckedChangeListener((v, on) -> {
+            tick(v);
             prefs.edit().putBoolean(PREF_BOXES, on).apply();
             overlayView.setShowBoxes(on);
         });
         MaterialSwitch stats = content.findViewById(R.id.settingStats);
         stats.setChecked(showStats);
         stats.setOnCheckedChangeListener((v, on) -> {
+            tick(v);
             showStats = on;
             prefs.edit().putBoolean(PREF_STATS, on).apply();
         });
@@ -592,6 +598,10 @@ public class MainActivity extends AppCompatActivity {
         return label.replace("yolo26n_320_ballrim_", "").replace("_int8.tflite", "");
     }
 
+    private static void tick(View v) {
+        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
     private void showCalibrationRow(View content) {
         ((Button) content.findViewById(R.id.settingCalibrate))
                 .setText(calibration == null ? "Calibrate court · not done" : "Calibrate court · done, redo");
@@ -606,6 +616,7 @@ public class MainActivity extends AppCompatActivity {
         group.check(buttonIds[selected]);
         group.addOnButtonCheckedListener((g, checkedId, isChecked) -> {
             if (!isChecked) return;
+            tick(g);
             for (int i = 0; i < buttonIds.length; i++) if (buttonIds[i] == checkedId) onPick.accept(i);
         });
         return group;

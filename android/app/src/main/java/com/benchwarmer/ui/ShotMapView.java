@@ -8,6 +8,8 @@ import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
+import com.benchwarmer.R;
+
 import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.shots.ShotMapStats;
 
@@ -38,17 +40,17 @@ public class ShotMapView extends View {
     public ShotMapView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        floorPaint.setColor(Color.rgb(34, 45, 40));
-        keyPaint.setColor(Color.rgb(52, 70, 62));
+        floorPaint.setColor(context.getColor(R.color.court_floor));
+        keyPaint.setColor(context.getColor(R.color.court_key));
         linePaint.setStyle(Paint.Style.STROKE);
         linePaint.setStrokeWidth(2 * dp);
-        linePaint.setColor(Color.argb(230, 235, 235, 235));
+        linePaint.setColor(context.getColor(R.color.court_lines));
         linePaint.setStrokeJoin(Paint.Join.ROUND);
-        madePaint.setColor(Color.rgb(60, 220, 90));
+        madePaint.setColor(context.getColor(R.color.make));
         missPaint.setStyle(Paint.Style.STROKE);
         missPaint.setStrokeWidth(3 * dp);
         missPaint.setStrokeCap(Paint.Cap.ROUND);
-        missPaint.setColor(Color.rgb(240, 80, 70));
+        missPaint.setColor(context.getColor(R.color.miss));
         ringPaint.setStyle(Paint.Style.STROKE);
         ringPaint.setStrokeWidth(1.5f * dp);
         ringPaint.setColor(Color.argb(200, 0, 0, 0));

@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- LIGHT colours; values-night/colors.xml has the dark ones. Neutral greys only: green and red are kept for make / miss. -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <!-- The app's look: a court at night. Green (the colour of a made shot) is for the main action and the picked item. -->
-    <color name="court_night">#0E1210</color>
-    <color name="court_surface">#171D1A</color>
-    <color name="court_surface_high">#222C26</color>
-    <color name="court_line">#2FFFFFFF</color>
-    <color name="accent_green">#3CDC5A</color>
-    <color name="bar_idle">#3A4A41</color>
-    <color name="text_soft">#CBD5CF</color>
-    <color name="text_muted">#93A39A</color>
+    <color name="bg">#F2F2F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_high">#E5E5EA</color>
+    <color name="hairline">#1F000000</color>
+    <color name="text_primary">#111113</color>
+    <color name="text_soft">#3A3A3C</color>
+    <color name="text_muted">#6C6C70</color>
+    <color name="action">#111113</color>
+    <color name="on_action">#FFFFFF</color>
+    <color name="make">#1F8A3B</color>
+    <color name="miss">#D70015</color>
+    <color name="bar_idle">#C7C7CC</color>
+    <color name="disabled_text">#4D000000</color>
+    <color name="court_floor">#FFFFFF</color>
+    <color name="court_key">#EBEBF0</color>
+    <color name="court_lines">#8E8E93</color>
 </resources>

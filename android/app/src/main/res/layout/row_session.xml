@@ -8,10 +8,10 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="#171D1A"
+    app:cardBackgroundColor="@color/surface"
     app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
-    app:strokeColor="#33FFFFFF"
+    app:strokeColor="@color/hairline"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -37,7 +37,7 @@
                 android:id="@+id/rowDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#93A39A"
+                android:textColor="@color/text_muted"
                 android:textSize="12sp" />
 
             <TextView
@@ -52,7 +52,7 @@
                 android:id="@+id/rowDetail"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#CBD5CF"
+                android:textColor="@color/text_soft"
                 android:textSize="12sp" />
         </LinearLayout>
 
