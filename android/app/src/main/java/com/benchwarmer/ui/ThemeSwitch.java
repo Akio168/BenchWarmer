@@ -80,7 +80,7 @@ public class ThemeSwitch extends View {
         float t = Math.max(0f, Math.min(1f, night));                          // the overshoot only moves the thumb
         track.set(0, top, w, top + h);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ColorUtils.blendARGB(0xFFE0E0E6, 0xFF2C2C2E, t));
+        paint.setColor(ColorUtils.blendARGB(0xFFB9B9C1, 0xFF2C2C2E, t));
         canvas.drawRoundRect(track, h / 2f, h / 2f, paint);
 
         // stars, on the side the thumb has left
