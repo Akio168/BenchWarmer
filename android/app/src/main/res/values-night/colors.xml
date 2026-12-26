@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- DARK colours (same names as values/colors.xml). The camera screens always use these. -->
-    <color name="bg">#000000</color>
-    <color name="surface">#1C1C1E</color>
-    <color name="surface_high">#2C2C2E</color>
-    <color name="hairline">#29FFFFFF</color>
-    <color name="text_primary">#FFFFFF</color>
-    <color name="text_soft">#D1D1D6</color>
-    <color name="text_muted">#98989F</color>
-    <color name="action">#F2F2F7</color>
-    <color name="on_action">#000000</color>
-    <color name="make">#30D158</color>
-    <color name="miss">#FF453A</color>
-    <color name="bar_idle">#48484A</color>
+    <color name="bg">#121210</color>
+    <color name="surface">#1E1D1A</color>
+    <color name="surface_high">#2B2A25</color>
+    <color name="hairline">#29F4F0E6</color>
+    <color name="text_primary">#F4F0E6</color>
+    <color name="text_soft">#D6D1C4</color>
+    <color name="text_muted">#A39E92</color>
+    <color name="action">#FFBC3D</color>
+    <color name="on_action">#1C1B18</color>
+    <color name="make">#4FCB7A</color>
+    <color name="miss">#FF6F66</color>
+    <color name="bar_idle">#4A4840</color>
     <color name="disabled_text">#4DFFFFFF</color>
-    <color name="court_floor">#1C1C1E</color>
-    <color name="court_key">#2C2C2E</color>
-    <color name="court_lines">#D1D1D6</color>
+    <color name="court_floor">#1E1D1A</color>
+    <color name="court_key">#2B2A25</color>
+    <color name="court_lines">#D6D1C4</color>
 </resources>

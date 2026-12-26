@@ -27,7 +27,7 @@ public class ScoreView extends View {
     public ScoreView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        card.setColor(Color.argb(190, 14, 18, 16));        // see-through: the picture runs behind it
+        card.setColor(Color.argb(190, 18, 18, 16));        // see-through: the picture runs behind it
         big.setColor(Color.WHITE);
         big.setFakeBoldText(true);
         big.setTextAlign(Paint.Align.CENTER);
@@ -56,7 +56,7 @@ public class ScoreView extends View {
 
         String sub = s.attempts == 0 ? "no shots yet" : String.format(Locale.US, "%.0f%%", s.percent);
         if (s.streak >= 3) sub += String.format(Locale.US, "  ·  %d in a row", s.streak);
-        small.setColor(s.streak >= 3 ? Color.rgb(255, 214, 80) : Color.rgb(203, 213, 207));
+        small.setColor(s.streak >= 3 ? Color.rgb(255, 214, 80) : Color.rgb(214, 209, 196));
         canvas.drawText(sub, cx, h * 0.68f, small);
 
         int n = s.recent.length;
