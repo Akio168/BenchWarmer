@@ -1,113 +1,147 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Content of the Settings dialog. Each button cycles to the next choice (or starts something); the caption says what it does.
-     Order: what a normal user needs first, the benchmarking switches last. -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Content of the Settings side sheet: grouped rows; switches and segmented controls; benchmark switches under "Developer". -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="24dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="24dp">
+        android:padding="16dp">
 
-        <Button
-            android:id="@+id/settingSpeech"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="The phone says make or miss and the score after every shot (media volume)."
-            android:textSize="12sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/settingCountdown"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="Settings"
+                android:textColor="@color/white"
+                android:textSize="26sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Time to walk to your spot after tapping Start. Beeps at the end."
-            android:textSize="12sp" />
+            <Button
+                android:id="@+id/settingDone"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="Done"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/settingCamera"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+        <TextView style="@style/SettingHeader" android:text="Session" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Where the phone stands. Starts a new session."
-            android:textSize="12sp" />
+        <LinearLayout style="@style/SettingGroup">
 
-        <Button
-            android:id="@+id/settingCalibrate"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/settingSpeech"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:text="Spoken results"
+                android:textColor="@color/white"
+                android:textSize="16sp" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="For the shot map: tap the key corners on a frozen picture. Lost when the camera position or picture size changes."
-            android:textSize="12sp" />
+            <TextView style="@style/SettingLabel" android:text="Start countdown" />
 
-        <Button
-            android:id="@+id/settingCourt"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/settingCountdown"
+                style="@style/Segments">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="The lines on your court: rectangular key (FIBA since 2010), trapezoid key (older), NBA / US."
-            android:textSize="12sp" />
+                <Button android:id="@+id/countdown10" style="@style/Segment" android:text="10 s" />
+                <Button android:id="@+id/countdown5" style="@style/Segment" android:text="5 s" />
+                <Button android:id="@+id/countdown0" style="@style/Segment" android:text="Off" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/settingRes"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+        <TextView style="@style/SettingHeader" android:text="Camera and court" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="1280 sees far things better (half court) but is slower and warmer. New session."
-            android:textSize="12sp" />
+        <LinearLayout style="@style/SettingGroup">
 
-        <Button
-            android:id="@+id/settingDetector"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            <TextView style="@style/SettingLabel" android:text="Where the phone stands" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="For benchmarking."
-            android:textSize="12sp" />
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/settingCamera"
+                style="@style/Segments">
 
-        <Button
-            android:id="@+id/settingPose"
-            style="@style/SettingButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+                <Button android:id="@+id/cameraBehind" style="@style/Segment" android:text="Behind" />
+                <Button android:id="@+id/cameraSideline" style="@style/Segment" android:text="Sideline" />
+                <Button android:id="@+id/cameraCentre" style="@style/Segment" android:text="Centre" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <Button
+                android:id="@+id/settingCalibrate"
+                style="@style/SettingRow" />
+
+            <TextView style="@style/SettingLabel" android:text="Court lines" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/settingCourt"
+                style="@style/Segments">
+
+                <Button android:id="@+id/courtFiba" style="@style/Segment" android:text="FIBA" />
+                <Button android:id="@+id/courtOld" style="@style/Segment" android:text="Old FIBA" />
+                <Button android:id="@+id/courtNba" style="@style/Segment" android:text="NBA" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+        </LinearLayout>
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:text="Body skeleton; off saves heat."
-            android:textSize="12sp" />
+            android:id="@+id/settingLockedNote"
+            style="@style/SettingNote"
+            android:text="End the session to change the camera set-up." />
+
+        <Button
+            android:id="@+id/settingDeveloper"
+            style="@style/SettingRow"
+            android:layout_marginTop="12dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:text="Developer"
+            android:textColor="@color/text_soft" />
+
+        <LinearLayout
+            android:id="@+id/developerGroup"
+            style="@style/SettingGroup"
+            android:visibility="gone">
+
+            <TextView style="@style/SettingLabel" android:text="Picture size (pixels wide)" />
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/settingRes"
+                style="@style/Segments">
+
+                <Button android:id="@+id/res640" style="@style/Segment" android:text="640" />
+                <Button android:id="@+id/res1280" style="@style/Segment" android:text="1280" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/settingBoxes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:text="Show detection boxes"
+                android:textColor="@color/white"
+                android:textSize="16sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/settingStats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:text="Show speed line"
+                android:textColor="@color/white"
+                android:textSize="16sp" />
+
+            <Button android:id="@+id/settingDetector" style="@style/SettingRow" />
+
+            <Button android:id="@+id/settingPose" style="@style/SettingRow" />
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

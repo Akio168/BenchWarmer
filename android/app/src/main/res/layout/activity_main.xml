@@ -10,19 +10,21 @@
     android:keepScreenOn="true"
     tools:context=".MainActivity">
 
-    <!-- PreviewView is CameraX's widget that shows the live camera image.
-         scaleType fillCenter must match the math in OverlayView. -->
+    <!-- The WHOLE camera picture (4:3, nothing cropped), so what you see is what the model sees. The controls live beside it.
+         scaleType fitCenter must match the math in OverlayView. -->
     <androidx.camera.view.PreviewView
         android:id="@+id/previewView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:scaleType="fillCenter"
+        app:scaleType="fitCenter"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintDimensionRatio="W,4:3"
         app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Transparent layer on top of the preview: score card, MAKE!/MISS banner, rim, ball trail, boxes. -->
+    <!-- Transparent layer on top of the preview: MAKE!/MISS banner, rim, ball trail, boxes. -->
     <com.benchwarmer.ui.OverlayView
         android:id="@+id/overlayView"
         android:layout_width="0dp"
@@ -32,69 +34,23 @@
         app:layout_constraintStart_toStartOf="@id/previewView"
         app:layout_constraintTop_toTopOf="@id/previewView" />
 
-    <!-- Hamburger menu, top left: Fix last, End session, Shot map, Calibrate, Block note, Settings. Small, so the picture stays visible. -->
-    <Button
-        android:id="@+id/menuButton"
-        style="@style/SmallAction"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="10dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        app:icon="@drawable/ic_menu"
-        app:iconPadding="0dp"
-        app:iconSize="24dp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <!-- Status line at the bottom: speed, camera position, block note. Tap it for the full benchmark text. -->
+    <!-- Speed / heat line, on the picture. Hidden unless the phone is warm or Developer > Show speed line is on. -->
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_margin="10dp"
+        android:layout_margin="8dp"
         android:background="@drawable/bg_chip"
         android:fontFamily="monospace"
-        android:paddingStart="12dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="5dp"
+        android:paddingStart="10dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="4dp"
         android:text="Starting camera…"
         android:textColor="@android:color/white"
-        android:textSize="12sp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <!-- Fix last: used often during shooting, so it stays outside the menu, but small. Tap = flip make/miss, hold = not a shot. -->
-    <Button
-        android:id="@+id/fixButton"
-        style="@style/SmallAction"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="10dp"
-        android:text="Fix last"
-        android:visibility="gone"
-        app:icon="@drawable/ic_undo"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
-    <!-- Start / End of a shooting session, bottom centre. Before Start the camera runs and finds the rim, but nothing is counted. -->
-    <TextView
-        android:id="@+id/startHint"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_chip"
-        android:paddingStart="14dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="6dp"
-        android:text="Get the rim in the picture, then tap Start"
-        android:textColor="@android:color/white"
-        android:textSize="14sp"
-        app:layout_constraintBottom_toTopOf="@id/startButton"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        android:textSize="11sp"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView" />
 
     <!-- The seconds left before counting begins, big enough to read from a few metres. -->
     <TextView
@@ -108,35 +64,109 @@
         android:textSize="140sp"
         android:textStyle="bold"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintTop_toTopOf="@id/previewView" />
 
-    <Button
-        android:id="@+id/startButton"
-        style="@style/PrimaryAction"
-        android:layout_width="180dp"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp"
-        android:text="Start"
-        app:icon="@drawable/ic_play"
+    <!-- Side panel: camera position and menu on top, score, one message, then the main action at the thumb. -->
+    <LinearLayout
+        android:id="@+id/sidePanel"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:paddingTop="22dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        app:layout_constraintStart_toEndOf="@id/previewView"
+        app:layout_constraintTop_toTopOf="parent">
 
-    <Button
-        android:id="@+id/endButton"
-        style="@style/SmallAction"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="10dp"
-        android:text="End session"
-        android:visibility="gone"
-        app:icon="@drawable/ic_stop"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/cameraChip"
+                style="@style/SmallAction"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                app:icon="@drawable/ic_camera"
+                app:iconGravity="textStart" />
+
+            <Button
+                android:id="@+id/menuButton"
+                style="@style/SmallAction"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="Menu"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                app:icon="@drawable/ic_menu"
+                app:iconPadding="0dp"
+                app:iconSize="24dp" />
+        </LinearLayout>
+
+        <com.benchwarmer.ui.ScoreView
+            android:id="@+id/scoreView"
+            android:layout_width="match_parent"
+            android:layout_height="140dp"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+
+        <!-- The one place for messages: the hint before Start, and short notices. -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/noticeText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:padding="8dp"
+                android:textColor="@color/text_soft"
+                android:textSize="15sp" />
+        </FrameLayout>
+
+        <Button
+            android:id="@+id/startButton"
+            style="@style/PrimaryAction"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_margin="0dp"
+            android:text="Start"
+            android:textSize="18sp"
+            app:icon="@drawable/ic_play"
+            app:iconGravity="textStart" />
+
+        <Button
+            android:id="@+id/fixButton"
+            style="@style/SmallAction"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="10dp"
+            android:text="Fix last"
+            android:visibility="gone"
+            app:icon="@drawable/ic_undo"
+            app:iconGravity="textStart" />
+
+        <Button
+            android:id="@+id/endButton"
+            style="@style/SmallAction"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="End session"
+            android:visibility="gone"
+            app:icon="@drawable/ic_stop"
+            app:iconGravity="textStart" />
+    </LinearLayout>
 
     <!-- Picture-taking for the court calibration: shown only while calibrating. -->
     <TextView
@@ -162,9 +192,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView">
 
         <Button
             android:id="@+id/captureCancel"
