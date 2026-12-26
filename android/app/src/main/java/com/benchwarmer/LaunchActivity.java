@@ -9,7 +9,9 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
@@ -20,13 +22,13 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.benchwarmer.data.HomeStats;
-import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.ui.HistoryRows;
 import com.benchwarmer.ui.RingView;
 import com.benchwarmer.ui.ShotMapView;
+import com.benchwarmer.ui.ThemeSwitch;
 import com.benchwarmer.ui.TrendView;
 
 import java.util.ArrayList;
@@ -80,13 +82,16 @@ public class LaunchActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
-        stats = new HomeStats(demo ? demoSessions() : HistoryRows.store(this).list(), SESSIONS_IN_CHART);
+        List<SessionRecord> sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
+        stats = new HomeStats(sessions, SESSIONS_IN_CHART);
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
 
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
+        findViewById(R.id.lastTitle).setVisibility(any ? View.VISIBLE : View.GONE);
+        showRecent(sessions);
         if (any) {
             float[] values = new float[stats.trend.size()];
             for (int i = 0; i < values.length; i++) values[i] = (float) stats.trend.get(i).percent();
@@ -104,9 +109,23 @@ public class LaunchActivity extends AppCompatActivity {
         }
     }
 
+    /** The three newest sessions as rows; tapping one opens its shot map. */
+    private void showRecent(List<SessionRecord> sessions) {
+        ViewGroup list = findViewById(R.id.recentList);
+        list.removeAllViews();
+        for (int i = 0; i < Math.min(3, sessions.size()); i++) {
+            SessionRecord r = sessions.get(i);
+            View row = HistoryRows.row(getLayoutInflater(), list, r);
+            row.setOnClickListener(v -> HistoryActivity.openMap(this, r));
+            list.addView(row);
+        }
+    }
+
     /** Puts one session in the big card. */
     private void show(SessionRecord r) {
         featured = r;
+        boolean newest = r == stats.trend.get(stats.trend.size() - 1);       // the chart runs oldest to newest
+        ((TextView) findViewById(R.id.lastTitle)).setText(newest ? "Last session" : "Earlier session");
         ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
         ((TextView) findViewById(R.id.featuredScore)).setText(r.makes + "/" + r.attempts);
         ((TextView) findViewById(R.id.featuredDetail)).setText(CameraPosition.fromTag(r.camera).label() + " · "
@@ -169,15 +188,20 @@ public class LaunchActivity extends AppCompatActivity {
             return insets;
         });
         // An Intent is Android's message for "open this screen".
-        MaterialButtonToggleGroup theme = findViewById(R.id.themeChoice);
-        int saved = Appearance.saved(this);
-        theme.check(saved == AppCompatDelegate.MODE_NIGHT_NO ? R.id.themeLight
-                : saved == AppCompatDelegate.MODE_NIGHT_YES ? R.id.themeDark : R.id.themeAuto);
-        theme.addOnButtonCheckedListener((group, id, checked) -> {        // added after check(), so only taps arrive here
-            if (!checked) return;
-            group.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-            Appearance.choose(this, id == R.id.themeLight ? AppCompatDelegate.MODE_NIGHT_NO
-                    : id == R.id.themeDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        // Sun / moon switch. It shows what the screen looks like now; a long press goes back to following the phone.
+        ThemeSwitch theme = findViewById(R.id.themeSwitch);
+        theme.setNight(!getResources().getBoolean(R.bool.light_bars));
+        theme.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            boolean toNight = getResources().getBoolean(R.bool.light_bars);
+            // change the theme only after the slide: changing it redraws the whole screen
+            theme.slideTo(toNight, () -> Appearance.choose(this, toNight ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO));
+        });
+        theme.setOnLongClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            Toast.makeText(this, "Following the phone's theme", Toast.LENGTH_SHORT).show();
+            Appearance.choose(this, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+            return true;
         });
         findViewById(R.id.openShots).setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
         findViewById(R.id.openDribble).setOnClickListener(v -> startActivity(new Intent(this, DribbleActivity.class)));
@@ -187,5 +211,9 @@ public class LaunchActivity extends AppCompatActivity {
         });
         ((TrendView) findViewById(R.id.trend)).setOnPick(i -> show(stats.trend.get(i)));
         if (savedInstanceState == null) slideIn();
+        if (getIntent().hasExtra("ui_scroll_end")) {                       // for screenshots: show the bottom of the page
+            ScrollView scroll = findViewById(R.id.homeScroll);
+            scroll.postDelayed(() -> scroll.fullScroll(View.FOCUS_DOWN), 1500);
+        }
     }
 }
