@@ -176,3 +176,7 @@ Built and installed; no numbers yet. Nothing in this section is measured. To mea
 - Wrist-tracked share of frames while dribbling (frames with both hand circles from pose). Pass bar: >= 80 %.
 - Catch latency feel: a star put on the hand is caught within about 0.3 s in 9 of 10 tries, with either hand.
 - Dribble count in Game mode vs a Timed round of the same length (from `dribble_*.csv`).
+
+## 2026-12-26 – court detector v4 installed
+
+`yolo26n_320_ballrim_court_v4_int8.tflite`, 320, INT8, LiteRT GPU+CPU; pose off, person detector (v2 256, CPU) every 5th frame, 640x480. Idle run of about 10 s indoors right after install: 11.4 / 13.0 / 15.1 FPS, inference 51-60 ms. Same speed range as v1; heat and a long session not measured.
