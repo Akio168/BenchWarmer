@@ -11,11 +11,11 @@ import android.os.PowerManager;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
 import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -28,6 +28,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.widget.NestedScrollView;
 
 import com.benchwarmer.camera.CameraSession;
 import com.benchwarmer.camera.FpsCounter;
@@ -44,7 +46,14 @@ import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.shots.SessionSummary;
 import com.benchwarmer.shots.ShotSession;
 import com.benchwarmer.ui.OverlayView;
+import com.benchwarmer.ui.ScoreView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.sidesheet.SideSheetDialog;
+
+import java.util.function.IntConsumer;
 
 /**
  * Main screen (landscape): camera preview + live shot tracker (score, MAKE!/MISS, ball trail,
@@ -78,6 +87,16 @@ public class MainActivity extends AppCompatActivity {
     private static final int[] ANALYSIS_WIDTHS = {640, 1280};
     private static final String PREF_HINT_FIX = "hint_fix_shown";
     private SharedPreferences prefs;
+    private static final String PREF_BOXES = "show_boxes", PREF_STATS = "show_stats";
+    private static final long NOTICE_MS = 4000;
+    private static final String START_HINT = "Get the rim in the picture, then tap Start";
+    private boolean showStats;                                     // the speed line on the picture (Developer setting)
+    private String notice;                                         // a short message shown for a few seconds in the side panel
+    private final Runnable clearNotice = () -> {
+        notice = null;
+        showNoticeText();
+    };
+    private SideSheetDialog settingsSheet;
     private CameraPosition cameraPosition = CameraPosition.BEHIND;
     private int analysisWidth = 640;
     private static final String PREF_SPEECH = "spoken_results", PREF_COUNTDOWN = "start_countdown_s";
@@ -137,9 +156,9 @@ public class MainActivity extends AppCompatActivity {
                     courtType = CourtModel.Type.fromName(d.getStringExtra(CalibrationActivity.EXTRA_COURT));
                     setCalibration(CourtCalibration.build(courtType, d.getIntExtra(CalibrationActivity.EXTRA_FRAME_W, 640),
                             d.getIntExtra(CalibrationActivity.EXTRA_FRAME_H, 480), ids, taps));
-                    Toast.makeText(this, "Court calibrated", Toast.LENGTH_SHORT).show();
+                    showNotice("Court calibrated");
                 } catch (IllegalArgumentException e) {
-                    Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                    showNotice(e.getMessage());
                 }
             });
 
@@ -152,7 +171,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Keep the text and buttons out from under the status bar / navigation bar.
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
@@ -167,11 +186,16 @@ public class MainActivity extends AppCompatActivity {
         // The pipeline object is cheap to create; the models load lazily on the first frame.
         pipeline = new VisionPipeline(this);
         uiDemo = getIntent() != null && getIntent().hasExtra("ui_demo");
-        overlayView.setDemo(uiDemo);
         if (getIntent() != null && getIntent().hasExtra("ui_demo_map")) {        // for looking at the shot map design
             startActivity(new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_DEMO, true));
         }
 
+        hideSystemBars();
+        if (uiDemo) {                                                       // made-up score, to look at the design
+            ScoreView score = findViewById(R.id.scoreView);
+            score.show(ShotSession.demo());
+            score.setVisibility(View.VISIBLE);
+        }
         // Where the phone stands + camera resolution (remembered between runs).
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         cameraPosition = CameraPosition.fromTag(prefs.getString(PREF_CAMERA, null));
@@ -189,6 +213,11 @@ public class MainActivity extends AppCompatActivity {
             calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)
                     .putExtra(CalibrationActivity.EXTRA_DEMO, true).putExtra(CalibrationActivity.EXTRA_COURT, courtType.name()));
         }
+        overlayView.setShowBoxes(prefs.getBoolean(PREF_BOXES, true));
+        showStats = prefs.getBoolean(PREF_STATS, false);
+        findViewById(R.id.cameraChip).setOnClickListener(v -> showSettings());
+        showCameraChip();
+        showSessionButtons();
         // "Fix last": the app got the last shot wrong. Tap = flip MAKE/MISS, long-press = not a shot.
         Button fixButton = findViewById(R.id.fixButton);
         fixButton.setOnClickListener(v -> pipeline.requestFlipLastShot());
@@ -197,7 +226,7 @@ public class MainActivity extends AppCompatActivity {
             return true;            // true = "I handled the long press" (no normal click afterwards)
         });
         speech = new SpeechCaller(this, () -> {
-            if (spokenResults && !isFinishing()) Toast.makeText(this, NO_VOICE, Toast.LENGTH_LONG).show();
+            if (spokenResults && !isFinishing()) showNotice(NO_VOICE);
         });
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);     // the volume keys change our sounds
         spokenResults = prefs.getBoolean(PREF_SPEECH, true);
@@ -211,15 +240,16 @@ public class MainActivity extends AppCompatActivity {
             PopupMenu menu = new PopupMenu(this, v);            // a small dropdown list attached to the button
             menu.inflate(R.menu.main_menu);
             menu.setForceShowIcon(true);                         // PopupMenu hides item icons unless asked
+            menu.getMenu().findItem(R.id.menu_fix).setVisible(sessionRunning);       // only what works right now
+            menu.getMenu().findItem(R.id.menu_notshot).setVisible(sessionRunning);
+            menu.getMenu().findItem(R.id.menu_end).setVisible(sessionRunning);
             menu.setOnMenuItemClickListener(item -> {
                 int id = item.getItemId();
                 if (id == R.id.menu_home) LaunchActivity.openFrom(this);       // back to the start screen: Shot tracker / Dribble trainer
                 else if (id == R.id.menu_fix) pipeline.requestFlipLastShot();
                 else if (id == R.id.menu_notshot) pipeline.requestDiscardLastShot();
-                else if (id == R.id.menu_end) {
-                    if (sessionRunning) pipeline.requestEnd();
-                    else Toast.makeText(this, "No session running", Toast.LENGTH_SHORT).show();
-                } else if (id == R.id.menu_history) startActivity(new Intent(this, HistoryActivity.class));
+                else if (id == R.id.menu_end) pipeline.requestEnd();
+                else if (id == R.id.menu_history) startActivity(new Intent(this, HistoryActivity.class));
                 else if (id == R.id.menu_map) showShotMap();
                 else if (id == R.id.menu_calibrate) enterCaptureMode();
                 else if (id == R.id.menu_note) showNoteDialog();
@@ -232,8 +262,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.captureShutter).setOnClickListener(v -> takeCalibrationPicture());
         if (!prefs.getBoolean(PREF_HINT_FIX, false)) {         // one-time tip: the long-press is easy to miss
             prefs.edit().putBoolean(PREF_HINT_FIX, true).apply();
-            Toast.makeText(this, "Tip: tap \"Fix last\" to flip the last verdict, hold it if it was not a shot.",
-                    Toast.LENGTH_LONG).show();
+            showNotice("Tip: tap \"Fix last\" to flip the last verdict, hold it if it was not a shot.");
         }
         // Tap the info box to switch between the short line and the full benchmark details.
         statusText.setOnClickListener(v -> showDetails = !showDetails);
@@ -314,16 +343,57 @@ public class MainActivity extends AppCompatActivity {
         TextView big = findViewById(R.id.countdownText);
         big.setText(String.valueOf(secondsLeft));
         big.setVisibility(secondsLeft > 0 ? View.VISIBLE : View.GONE);
-        ((Button) findViewById(R.id.startButton)).setText(secondsLeft > 0 ? "Cancel" : "Start");
+        ((MaterialButton) findViewById(R.id.startButton)).setText(secondsLeft > 0 ? "Cancel" : "Start");
+        ((MaterialButton) findViewById(R.id.startButton)).setIconResource(secondsLeft > 0 ? R.drawable.ic_close : R.drawable.ic_play);
         showSessionButtons();
     }
 
     /** Start before a session, End and "Fix last" during one. */
     private void showSessionButtons() {
         findViewById(R.id.startButton).setVisibility(!sessionRunning && !capturing ? View.VISIBLE : View.GONE);
-        findViewById(R.id.startHint).setVisibility(!sessionRunning && !capturing && secondsLeft == 0 ? View.VISIBLE : View.GONE);
         findViewById(R.id.endButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
         findViewById(R.id.fixButton).setVisibility(sessionRunning && !capturing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.scoreView).setVisibility(sessionRunning || uiDemo ? View.VISIBLE : View.GONE);
+        showNoticeText();
+    }
+
+    /** A short message in the side panel (instead of a pop-up over the picture, which the phone cuts off). */
+    private void showNotice(String message) {
+        notice = message;
+        showNoticeText();
+        View v = findViewById(R.id.noticeText);
+        v.removeCallbacks(clearNotice);
+        v.postDelayed(clearNotice, NOTICE_MS);
+    }
+
+    /** The current notice, else the hint while waiting for Start, else nothing. */
+    private void showNoticeText() {
+        TextView v = findViewById(R.id.noticeText);
+        String idle = sessionRunning || capturing ? "" : secondsLeft > 0 ? "Walk to your spot" : START_HINT;
+        v.setText(notice != null ? notice : idle);
+    }
+
+    private void showCameraChip() {
+        String label = cameraPosition == CameraPosition.BEHIND ? "Behind" : cameraPosition == CameraPosition.SIDELINE ? "Sideline" : "Centre";
+        ((Button) findViewById(R.id.cameraChip)).setText(label);
+    }
+
+    /** Full screen: the status and navigation bars come back with a swipe from the edge. */
+    private void hideSystemBars() {
+        hideSystemBars(getWindow());
+    }
+
+    private static void hideSystemBars(Window window) {
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        bars.hide(WindowInsetsCompat.Type.systemBars());
+    }
+
+    /** Android shows the bars again after a dialog; hide them when this window is back in front. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemBars();
     }
 
     /** Opens the shot map with the located shots of this session. */
@@ -351,7 +421,7 @@ public class MainActivity extends AppCompatActivity {
     private void clearCalibration() {
         if (calibration != null) {
             setCalibration(null);
-            Toast.makeText(this, "Court calibration cleared (camera set-up changed)", Toast.LENGTH_SHORT).show();
+            showNotice("Court calibration cleared (camera set-up changed)");
         }
     }
 
@@ -382,6 +452,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.captureHint).setVisibility(View.VISIBLE);
         findViewById(R.id.captureBar).setVisibility(View.VISIBLE);
         findViewById(R.id.menuButton).setVisibility(View.GONE);
+        findViewById(R.id.cameraChip).setVisibility(View.GONE);
         capturing = true;
         cancelCountdown();
     }
@@ -390,6 +461,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.captureHint).setVisibility(View.GONE);
         findViewById(R.id.captureBar).setVisibility(View.GONE);
         findViewById(R.id.menuButton).setVisibility(View.VISIBLE);
+        findViewById(R.id.cameraChip).setVisibility(View.VISIBLE);
         capturing = false;
         showSessionButtons();
     }
@@ -399,69 +471,53 @@ public class MainActivity extends AppCompatActivity {
         exitCaptureMode();
         waitingForSnapshot = true;
         pipeline.requestFrameSnapshot();
-        Toast.makeText(this, "Hold still - capturing the picture...", Toast.LENGTH_SHORT).show();
+        showNotice("Hold still - capturing the picture…");
     }
 
-    /** Camera position, picture size and the benchmark switches. Each button cycles to the next choice. */
+    /** Settings in a sheet on the right, so the camera picture stays visible. */
     private void showSettings() {
-        final androidx.appcompat.app.AlertDialog[] settingsDialog = new androidx.appcompat.app.AlertDialog[1];
+        if (settingsSheet != null && settingsSheet.isShowing()) return;
+        cancelCountdown();                                 // don't start counting behind the sheet
+        SideSheetDialog sheet = new SideSheetDialog(this);
+        settingsSheet = sheet;
         View content = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null);
-        Button spoken = content.findViewById(R.id.settingSpeech);
-        Button countdown = content.findViewById(R.id.settingCountdown);
-        Button cam = content.findViewById(R.id.settingCamera);
-        Button res = content.findViewById(R.id.settingRes);
-        Button det = content.findViewById(R.id.settingDetector);
-        Button pose = content.findViewById(R.id.settingPose);
-        Button calib = content.findViewById(R.id.settingCalibrate);
-        Button court = content.findViewById(R.id.settingCourt);
-        Runnable refresh = () -> {
-            spoken.setText("Spoken results: " + (spokenResults ? "on" : "off"));
-            countdown.setText("Start countdown: " + (countdownSeconds == 0 ? "off" : countdownSeconds + " s"));
-            calib.setText(calibration == null ? "Calibrate court (not done)" : "Calibrate court (done) - tap to redo");
-            court.setText("Court type: " + courtType.label());
-            cam.setText("Camera position: " + cameraPosition.label());
-            res.setText("Picture size: " + analysisWidth + " px wide");
-            det.setText("Detector: " + pipeline.currentDetectorLabel());
-            pose.setText("Pose: " + pipeline.currentPoseLabel());
-        };
-        refresh.run();
-        spoken.setOnClickListener(v -> {
-            spokenResults = !spokenResults;
-            prefs.edit().putBoolean(PREF_SPEECH, spokenResults).apply();
-            if (spokenResults) {
+        sheet.setContentView(content);
+        content.findViewById(R.id.settingDone).setOnClickListener(v -> sheet.dismiss());
+
+        MaterialSwitch spoken = content.findViewById(R.id.settingSpeech);
+        spoken.setChecked(spokenResults);                  // set the state BEFORE listening, so opening changes nothing
+        spoken.setOnCheckedChangeListener((v, on) -> {
+            spokenResults = on;
+            prefs.edit().putBoolean(PREF_SPEECH, on).apply();
+            if (on) {
                 if (speech.canSpeak()) speech.say("Spoken results on");       // lets the user check the volume
-                else Toast.makeText(this, NO_VOICE, Toast.LENGTH_LONG).show();
+                else showNotice(NO_VOICE);
             }
-            refresh.run();
         });
-        countdown.setOnClickListener(v -> {
-            countdownSeconds = COUNTDOWNS[(indexOf(COUNTDOWNS, countdownSeconds) + 1) % COUNTDOWNS.length];
-            prefs.edit().putInt(PREF_COUNTDOWN, countdownSeconds).apply();
-            refresh.run();
-        });
-        cam.setOnClickListener(v -> {
-            if (refuseWhileRunning()) return;
-            cameraPosition = cameraPosition.next();
-            prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
-            pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
-            clearCalibration();
-            refresh.run();
-        });
-        res.setOnClickListener(v -> {
-            if (refuseWhileRunning()) return;
-            analysisWidth = ANALYSIS_WIDTHS[(indexOf(ANALYSIS_WIDTHS, analysisWidth) + 1) % ANALYSIS_WIDTHS.length];
-            prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
-            cameraSession.setAnalysisWidth(analysisWidth);
-            cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
-            clearCalibration();
-            refresh.run();
-        });
-        calib.setOnClickListener(v -> {
-            settingsDialog[0].dismiss();
+        segments(content, R.id.settingCountdown, new int[]{R.id.countdown10, R.id.countdown5, R.id.countdown0},
+                indexOf(COUNTDOWNS, countdownSeconds), i -> {
+                    countdownSeconds = COUNTDOWNS[i];
+                    prefs.edit().putInt(PREF_COUNTDOWN, countdownSeconds).apply();
+                });
+
+        MaterialButtonToggleGroup cam = segments(content, R.id.settingCamera,
+                new int[]{R.id.cameraBehind, R.id.cameraSideline, R.id.cameraCentre}, cameraPosition.ordinal(), i -> {
+                    if (refuseWhileRunning()) return;
+                    cameraPosition = CameraPosition.values()[i];
+                    prefs.edit().putString(PREF_CAMERA, cameraPosition.tag()).apply();
+                    pipeline.setCameraPosition(cameraPosition);     // starts a new session (score 0/0, new files)
+                    clearCalibration();
+                    showCameraChip();
+                    showCalibrationRow(content);
+                });
+
+        content.findViewById(R.id.settingCalibrate).setOnClickListener(v -> {
+            sheet.dismiss();
             enterCaptureMode();
         });
-        court.setOnClickListener(v -> {
-            courtType = courtType.next();
+        showCalibrationRow(content);
+        segments(content, R.id.settingCourt, new int[]{R.id.courtFiba, R.id.courtOld, R.id.courtNba}, courtType.ordinal(), i -> {
+            courtType = CourtModel.Type.values()[i];
             if (calibration != null) {                              // same taps, other court lines
                 try {
                     setCalibration(calibration.withCourt(courtType));
@@ -472,27 +528,94 @@ public class MainActivity extends AppCompatActivity {
                 prefs.edit().putString(PREF_COURT_TYPE, courtType.name()).apply();
                 pipeline.setCourtName(courtType.name());
             }
-            refresh.run();
+            showCalibrationRow(content);
         });
+
+        MaterialButtonToggleGroup res = segments(content, R.id.settingRes, new int[]{R.id.res640, R.id.res1280},
+                indexOf(ANALYSIS_WIDTHS, analysisWidth), i -> {
+                    if (refuseWhileRunning()) return;
+                    analysisWidth = ANALYSIS_WIDTHS[i];
+                    prefs.edit().putInt(PREF_WIDTH, analysisWidth).apply();
+                    cameraSession.setAnalysisWidth(analysisWidth);
+                    cameraSession.start(this, previewView, this::analyzeFrame);   // re-binds the camera with the new size
+                    clearCalibration();
+                    showCalibrationRow(content);
+                });
+        MaterialSwitch boxes = content.findViewById(R.id.settingBoxes);
+        boxes.setChecked(prefs.getBoolean(PREF_BOXES, true));
+        boxes.setOnCheckedChangeListener((v, on) -> {
+            prefs.edit().putBoolean(PREF_BOXES, on).apply();
+            overlayView.setShowBoxes(on);
+        });
+        MaterialSwitch stats = content.findViewById(R.id.settingStats);
+        stats.setChecked(showStats);
+        stats.setOnCheckedChangeListener((v, on) -> {
+            showStats = on;
+            prefs.edit().putBoolean(PREF_STATS, on).apply();
+        });
+
+        Button det = content.findViewById(R.id.settingDetector);
+        Button pose = content.findViewById(R.id.settingPose);
+        det.setText("Detector: " + shortModelName(pipeline.currentDetectorLabel()));
+        pose.setText("Pose: " + pipeline.currentPoseLabel());
         det.setOnClickListener(v -> {
             if (refuseWhileRunning()) return;                 // a new model would start a new recording file
             pipeline.cycleDetector();
-            refresh.run();
+            det.setText("Detector: " + shortModelName(pipeline.currentDetectorLabel()));
         });
         pose.setOnClickListener(v -> {
             pipeline.cyclePose();
-            refresh.run();
+            pose.setText("Pose: " + pipeline.currentPoseLabel());
         });
-        settingsDialog[0] = new MaterialAlertDialogBuilder(this)
-                .setTitle("Settings")
-                .setView(content)
-                .setPositiveButton("Close", null)
-                .show();
+
+        View developer = content.findViewById(R.id.developerGroup);
+        content.findViewById(R.id.settingDeveloper).setOnClickListener(v ->
+                developer.setVisibility(developer.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        if ("developer".equals(getIntent().getStringExtra("ui_settings"))) developer.setVisibility(View.VISIBLE);
+
+        // The camera set-up is locked while a session runs.
+        setSegmentsEnabled(cam, !sessionRunning);
+        setSegmentsEnabled(res, !sessionRunning);
+        det.setEnabled(!sessionRunning);
+        content.findViewById(R.id.settingLockedNote).setVisibility(sessionRunning ? View.VISIBLE : View.GONE);
+        sheet.show();
+        if (sheet.getWindow() != null) hideSystemBars(sheet.getWindow());     // a sheet is its own window: hide the bars there too
+        if ("developer".equals(getIntent().getStringExtra("ui_settings"))) {
+            content.post(() -> ((NestedScrollView) content).fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
+    /** "yolo26n_320_ballrim_court_v4_int8.tflite [GPU]" → "court_v4 [GPU]"; other names stay as they are. */
+    private static String shortModelName(String label) {
+        return label.replace("yolo26n_320_ballrim_", "").replace("_int8.tflite", "");
+    }
+
+    private void showCalibrationRow(View content) {
+        ((Button) content.findViewById(R.id.settingCalibrate))
+                .setText(calibration == null ? "Calibrate court · not done" : "Calibrate court · done, redo");
+    }
+
+    /**
+     * Sets up a segmented control (one of a few choices): shows {@code selected}, then calls {@code onPick} with the
+     * position whenever the user picks ANOTHER one. (A toggle group also reports the button being un-checked; ignored.)
+     */
+    private MaterialButtonToggleGroup segments(View content, int groupId, int[] buttonIds, int selected, IntConsumer onPick) {
+        MaterialButtonToggleGroup group = content.findViewById(groupId);
+        group.check(buttonIds[selected]);
+        group.addOnButtonCheckedListener((g, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            for (int i = 0; i < buttonIds.length; i++) if (buttonIds[i] == checkedId) onPick.accept(i);
+        });
+        return group;
+    }
+
+    private static void setSegmentsEnabled(MaterialButtonToggleGroup group, boolean enabled) {
+        for (int i = 0; i < group.getChildCount(); i++) group.getChildAt(i).setEnabled(enabled);
     }
 
     /** A new camera set-up would restart the score in the middle of a session: ask for End first. */
     private boolean refuseWhileRunning() {
-        if (sessionRunning) Toast.makeText(this, "End the session first", Toast.LENGTH_SHORT).show();
+        if (sessionRunning) showNotice("End the session first");
         return sessionRunning;
     }
 
@@ -509,6 +632,8 @@ public class MainActivity extends AppCompatActivity {
      */
     private void applyBenchmarkExtras(Intent intent) {
         if (intent != null && intent.hasExtra("autostart")) pipeline.requestStart();             // scripted runs: no tap needed
+        if (intent != null && intent.hasExtra("ui_settings")) previewView.post(this::showSettings);   // to look at the sheet
+        if (intent != null && intent.hasExtra("ui_capture")) previewView.post(this::enterCaptureMode);
         if (intent != null && intent.hasExtra("roi")) pipeline.setForceRoi(true);                 // crop pass every frame (benchmark)
         if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
         if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
@@ -569,6 +694,9 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 overlayView.setResult(result);
                 statusText.setText(hud);
+                boolean warm = !thermal.equals("OK") && !thermal.equals("n/a");
+                statusText.setVisibility(showStats || showDetails || warm ? View.VISIBLE : View.GONE);
+                if (result.sessionRunning && !uiDemo) ((ScoreView) findViewById(R.id.scoreView)).show(result.shots);
                 if (sessionRunning != result.sessionRunning) {
                     sessionRunning = result.sessionRunning;
                     showSessionButtons();
@@ -584,7 +712,7 @@ public class MainActivity extends AppCompatActivity {
                             .putExtra(CalibrationActivity.EXTRA_OFFSET_Y, result.snapshotOffsetY));
                 }
                 if (result.userEdit != null) {
-                    Toast.makeText(this, result.userEdit, Toast.LENGTH_SHORT).show();
+                    showNotice(result.userEdit);
                 }
             });
         } catch (RuntimeException e) {
