@@ -27,7 +27,7 @@ public class ScoreView extends View {
     public ScoreView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        card.setColor(Color.rgb(23, 29, 26));
+        card.setColor(Color.argb(190, 14, 18, 16));        // see-through: the picture runs behind it
         big.setColor(Color.WHITE);
         big.setFakeBoldText(true);
         big.setTextAlign(Paint.Align.CENTER);
