@@ -96,9 +96,10 @@ public class DribbleOverlayView extends View {
         // Live light and LIVE / DEAD label, top left: only while the round is running (otherwise "DEAD" would be misleading).
         if (r.state == DribbleRound.State.RUNNING) {
             lightPaint.setColor(r.live ? Color.rgb(46, 200, 100) : Color.rgb(230, 70, 60));
-            canvas.drawCircle(36 * dp, 120 * dp, 14 * dp, lightPaint);
+            float left = getPaddingLeft(), top = getPaddingTop();
+            canvas.drawCircle(left + 36 * dp, top + 40 * dp, 14 * dp, lightPaint);
             smallPaint.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(r.live ? "LIVE" : "DEAD", 58 * dp, 128 * dp, smallPaint);
+            canvas.drawText(r.live ? "LIVE" : "DEAD", left + 58 * dp, top + 48 * dp, smallPaint);
             smallPaint.setTextAlign(Paint.Align.CENTER);
         }
 
@@ -111,7 +112,7 @@ public class DribbleOverlayView extends View {
                         ? ("unavailable".equals(poseStatus) ? "Hand tracking unavailable"
                         : "ready".equals(poseStatus) ? "Keep dribbling, touch stars with either hand. Best " + bestScore
                         : "Loading hand tracking...")
-                        : selectedMode == DribbleMode.FREE ? "Tap Start, tap End when you are done" : "Tap a start button";
+                        : selectedMode == DribbleMode.FREE ? "Tap Start, tap End when you are done" : "Tap Start";
                 drawFitted(canvas, hint, cx, h * 0.35f + 52 * dp, smallPaint);
                 break;
             case COUNTDOWN:
@@ -123,11 +124,11 @@ public class DribbleOverlayView extends View {
                 } else if (free) {
                     drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
                     drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                    drawFitted(canvas, formatTime(r.elapsedSec), w - 80 * dp, 80 * dp, midPaint);
+                    drawFitted(canvas, formatTime(r.elapsedSec), w - getPaddingRight() - 80 * dp, getPaddingTop() + 56 * dp, midPaint);
                 } else {
                     drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
                     drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                    drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+                    drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - getPaddingRight() - 70 * dp, getPaddingTop() + 56 * dp, midPaint);
                 }
                 break;
             case DONE:
@@ -175,7 +176,7 @@ public class DribbleOverlayView extends View {
         for (StarGame.Hand hand : r.hands) {
             canvas.drawCircle(offX + (float) hand.x * unit, offY + (float) hand.y * unit, (float) hand.radius * unit, handPaint);
         }
-        drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - 70 * dp, 80 * dp, midPaint);
+        drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - getPaddingRight() - 70 * dp, getPaddingTop() + 56 * dp, midPaint);
     }
 
     /** A five-point star; grey while the dribble is dead (it would score nothing). */

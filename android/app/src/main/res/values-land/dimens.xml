@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="dribble_panel_bias" format="float" type="dimen">1.0</item>
+    <dimen name="dribble_panel_width">260dp</dimen>
+</resources>

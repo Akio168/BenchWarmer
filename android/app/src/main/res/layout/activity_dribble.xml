@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dribble screen: front-camera preview, the overlay with the numbers, a status line and the start buttons. -->
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Dribble screen: the front camera fills the screen, the numbers are drawn on it, the controls float at the bottom
+     (at the right in landscape: see dribble_panel_bias in values/ and values-land/). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/dribbleRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/black"
@@ -10,121 +10,113 @@
 
     <androidx.camera.view.PreviewView
         android:id="@+id/dribblePreview"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        app:scaleType="fillCenter"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:scaleType="fillCenter" />
 
     <com.benchwarmer.ui.DribbleOverlayView
         android:id="@+id/dribbleOverlay"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        app:layout_constraintBottom_toBottomOf="@id/dribblePreview"
-        app:layout_constraintEnd_toEndOf="@id/dribblePreview"
-        app:layout_constraintStart_toStartOf="@id/dribblePreview"
-        app:layout_constraintTop_toTopOf="@id/dribblePreview" />
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
-    <TextView
-        android:id="@+id/dribbleStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="10dp"
-        android:background="@drawable/bg_chip"
-        android:fontFamily="monospace"
-        android:paddingStart="12dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="5dp"
-        android:text="Starting camera..."
-        android:textColor="@android:color/white"
-        android:textSize="12sp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/dribbleControls"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
-    <!-- The three buttons share the row width (0dp + weight 1), so the row fits a 360 dp portrait phone. -->
-    <Button
-        android:id="@+id/homeButton"
-        style="@style/SmallAction"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        android:text="Home"
-        app:icon="@drawable/ic_swap"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        <Button
+            android:id="@+id/homeButton"
+            style="@style/SmallAction"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_margin="12dp"
+            android:text="Home"
+            app:icon="@drawable/ic_swap"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginBottom="12dp"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
+        <TextView
+            android:id="@+id/dribbleStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_margin="12dp"
+            android:background="@drawable/bg_chip"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:text="Starting camera..."
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintEnd_toStartOf="@id/homeButton"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:id="@+id/dribblePanel"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_margin="12dp"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHorizontal_bias="@dimen/dribble_panel_bias"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintWidth_max="@dimen/dribble_panel_width">
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/modeGroup"
+                style="@style/Segments">
+
+                <Button
+                    android:id="@+id/modeTimed"
+                    style="@style/Segment"
+                    android:text="Timed" />
+                <Button
+                    android:id="@+id/modeFree"
+                    style="@style/Segment"
+                    android:text="Free" />
+                <Button
+                    android:id="@+id/modeGame"
+                    style="@style/Segment"
+                    android:text="Game" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/durationGroup"
+                style="@style/Segments">
+
+                <Button
+                    android:id="@+id/duration30"
+                    style="@style/Segment"
+                    android:text="30 s" />
+                <Button
+                    android:id="@+id/duration60"
+                    style="@style/Segment"
+                    android:text="60 s" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <Button
-                android:id="@+id/modeTimed"
-                style="@style/ChoiceAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Timed" />
+                android:id="@+id/startRound"
+                style="@style/PrimaryAction"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_margin="0dp"
+                android:text="Start"
+                app:icon="@drawable/ic_play"
+                app:iconGravity="textStart" />
 
             <Button
-                android:id="@+id/modeFree"
-                style="@style/ChoiceAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Free" />
-
-            <Button
-                android:id="@+id/modeGame"
-                style="@style/ChoiceAction"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Game" />
+                android:id="@+id/stopRound"
+                style="@style/SmallAction"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:text="Stop"
+                android:visibility="gone"
+                app:icon="@drawable/ic_stop"
+                app:iconGravity="textStart" />
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/start30"
-            style="@style/PrimaryAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="30 s" />
-
-        <Button
-            android:id="@+id/start60"
-            style="@style/PrimaryAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="60 s" />
-
-        <Button
-            android:id="@+id/stopRound"
-            style="@style/TonalAction"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Stop" />
-        </LinearLayout>
-    </LinearLayout>
-</androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>
