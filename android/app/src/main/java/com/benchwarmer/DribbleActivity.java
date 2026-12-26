@@ -1,6 +1,7 @@
 package com.benchwarmer;
 
 import android.Manifest;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Bundle;
@@ -123,8 +124,17 @@ public class DribbleActivity extends AppCompatActivity {
             pipeline.stopRound();
         });
         selectMode(DribbleMode.TIMED);
+        // In landscape the controls stand at the right: keep the big texts in the space to their left.
+        View panel = findViewById(R.id.dribblePanel);
+        panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            View controls = (View) v.getParent();
+            boolean landscape = controls.getWidth() > controls.getHeight();
+            overlayView.setReservedRight(landscape ? controls.getWidth() - l : 0);
+        });
+        if ("portrait".equals(getIntent().getStringExtra("ui_orientation"))) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if ("game".equals(getIntent().getStringExtra("ui_mode"))) modeGroup.check(R.id.modeGame);
         // For screenshots from adb (taps are blocked on the test phone): --ez ui_start true presses Start after a few seconds.
-        if (getIntent().getBooleanExtra("ui_start", false)) startButton.postDelayed(() -> startButton.performClick(), 4000);
+        if (getIntent().getBooleanExtra("ui_start", false)) startButton.postDelayed(() -> startButton.performClick(), 6000);
         // The game plays inside the part of the picture the preview shows: tell the pipeline the preview size.
         previewView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> pipeline.setViewSize(r - l, b - t));
         previewView.post(() -> pipeline.setViewSize(previewView.getWidth(), previewView.getHeight()));

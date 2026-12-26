@@ -89,6 +89,7 @@ public class LaunchActivity extends AppCompatActivity {
 
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
+        findViewById(R.id.totals).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.lastTitle).setVisibility(any ? View.VISIBLE : View.GONE);
         showRecent(sessions);
@@ -113,7 +114,9 @@ public class LaunchActivity extends AppCompatActivity {
     private void showRecent(List<SessionRecord> sessions) {
         ViewGroup list = findViewById(R.id.recentList);
         list.removeAllViews();
-        for (int i = 0; i < Math.min(3, sessions.size()); i++) {
+        // from the second newest: the newest one is already the big card above
+        findViewById(R.id.recentTitle).setVisibility(sessions.size() > 1 ? View.VISIBLE : View.GONE);
+        for (int i = 1; i < Math.min(4, sessions.size()); i++) {
             SessionRecord r = sessions.get(i);
             View row = HistoryRows.row(getLayoutInflater(), list, r);
             row.setOnClickListener(v -> HistoryActivity.openMap(this, r));
@@ -178,6 +181,8 @@ public class LaunchActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        String uiNight = getIntent().getStringExtra("ui_night");          // screenshots only; the saved choice is not touched
+        if (uiNight != null) getDelegate().setLocalNightMode("yes".equals(uiNight) ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_launch);
