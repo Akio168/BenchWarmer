@@ -40,6 +40,7 @@ public class DribbleOverlayView extends View {
     private volatile boolean newBest;
     private volatile String poseStatus = "off";
     private final float dp;
+    private volatile int reservedRight;
     private volatile DribblePipeline.FrameResult result;
 
     public DribbleOverlayView(Context context, AttributeSet attrs) {
@@ -75,6 +76,8 @@ public class DribbleOverlayView extends View {
     public void setSelectedMode(DribbleMode m) { selectedMode = m; invalidate(); }
     public void setBestScore(int s) { bestScore = s; invalidate(); }
     public void setNewBest(boolean b) { newBest = b; invalidate(); }
+    /** Width in pixels taken by controls at the right edge (landscape); used before and after a round, when they are shown. */
+    public void setReservedRight(int px) { reservedRight = px; invalidate(); }
     public void setPoseStatus(String s) { poseStatus = s; invalidate(); }
 
     @Override
@@ -82,7 +85,8 @@ public class DribbleOverlayView extends View {
         DribblePipeline.FrameResult r = result;
         float w = getWidth(), h = getHeight();
         if (r == null) return;
-        float cx = w / 2f;
+        boolean controlsShown = r.state == DribbleRound.State.READY || r.state == DribbleRound.State.DONE;
+        float cx = (controlsShown ? w - reservedRight : w) / 2f;
 
         // Ball marker, mirrored like the preview.
         if (!Double.isNaN(r.ballX) && r.frameWidth > 0) {
@@ -167,8 +171,9 @@ public class DribbleOverlayView extends View {
                 float rise = (float) (r.timeSec - g.lastCatchT) * 80 * dp;
                 drawFitted(canvas, "+10", offX + (float) g.lastCatchX * unit, offY + (float) g.lastCatchY * unit - rise, midPaint);
             }
-            drawFitted(canvas, String.valueOf(g.score), cx, h * 0.18f, bigPaint);
-            drawFitted(canvas, String.format(Locale.US, "level %d - %d dribbles", g.level + 1, r.count), cx, h * 0.18f + 52 * dp, smallPaint);
+            float scoreY = Math.max(h * 0.18f, getPaddingTop() + 100 * dp);      // the big digits are about 90 dp tall
+            drawFitted(canvas, String.valueOf(g.score), cx, scoreY, bigPaint);
+            drawFitted(canvas, String.format(Locale.US, "level %d - %d dribbles", g.level + 1, r.count), cx, scoreY + 36 * dp, smallPaint);
             if (!r.live || (!Double.isNaN(g.lastDeadCatchT) && r.timeSec - g.lastDeadCatchT < 0.8)) {
                 drawFitted(canvas, "keep dribbling!", cx, h * 0.62f, midPaint);
             }
