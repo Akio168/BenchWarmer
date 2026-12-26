@@ -24,8 +24,8 @@ import java.util.Locale;
  *  - the raw detector boxes and the pose skeleton (for checking/benchmarking).
  *
  * Coordinate mapping: results are in camera-frame pixels (e.g. 480×640), but the view is the
- * size of the screen. The PreviewView uses "FIT_CENTER": it scales the frame until the
- * whole picture fits in the view, centered. We do the same math here so the boxes land on
+ * size of the screen. The PreviewView uses "FILL_CENTER": it scales the frame up until it
+ * fills the screen and crops whatever sticks out, centered. We do the same math here so the boxes land on
  * the right spot.
  */
 public class OverlayView extends View {
@@ -110,8 +110,8 @@ public class OverlayView extends View {
         VisionPipeline.FrameResult r = result;
         if (r == null) return;
 
-        // FIT_CENTER: same scale for x and y, small enough that the whole picture is inside the view.
-        float scale = Math.min(getWidth() / (float) r.frameWidth, getHeight() / (float) r.frameHeight);
+        // FILL_CENTER: same scale for x and y, large enough to cover the whole view.
+        float scale = Math.max(getWidth() / (float) r.frameWidth, getHeight() / (float) r.frameHeight);
         float offsetX = (getWidth() - r.frameWidth * scale) / 2f;
         float offsetY = (getHeight() - r.frameHeight * scale) / 2f;
 

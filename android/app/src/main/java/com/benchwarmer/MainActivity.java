@@ -169,8 +169,8 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         LaunchActivity.backGoesToStartScreen(this);
 
-        // Keep the text and buttons out from under the status bar / navigation bar.
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
+        // Keep the text and buttons (not the camera picture) out from under the cut-out and any system bar.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.controls), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
@@ -370,7 +370,9 @@ public class MainActivity extends AppCompatActivity {
     private void showNoticeText() {
         TextView v = findViewById(R.id.noticeText);
         String idle = sessionRunning || capturing ? "" : secondsLeft > 0 ? "Walk to your spot" : START_HINT;
-        v.setText(notice != null ? notice : idle);
+        String text = notice != null ? notice : idle;
+        v.setText(text);
+        v.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);       // no empty dark box on the picture
     }
 
     private void showCameraChip() {
