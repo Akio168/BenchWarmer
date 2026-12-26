@@ -442,6 +442,8 @@ Don't start a phase until the previous one runs on the real phone.
 
 **2026-12-27 — weekly goals per position** (`data/WeeklyGoal.forPosition`, tested; targets are first guesses by Claude): Guard 150 shots / 50 threes / 70 makes; Wing 120 shots / 25 corner threes / 35 mid-range; Big 100 shots / 60 paint shots / 60 makes; no position 100 shots. Zone goals need shot positions (calibrated court). Home shows a "This week" card; tapping a goal opens a tip (tap not tested by Claude).
 
+**2026-12-27 — dribble screen redesign:** setup card (mode title, how-to, best score, live "ball in view" line), countdown ring, time ring, count that pops per dribble, LIVE / KEEP DRIBBLING pill, results ring with best and confetti (`DribbleOverlayView`); best dribbles per 30 s / 60 s round in `GameScoreStore`. Seen on the phone: setup (landscape and portrait) and a running timed round (15 at 24 s left). NOT seen: countdown, results, Free, Game. Open: developer reports text not visible on the shooting side in the light theme (not reproduced on the camera screen or settings; shot map not checked).
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

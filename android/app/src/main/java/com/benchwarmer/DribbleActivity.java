@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -47,6 +48,10 @@ public class DribbleActivity extends AppCompatActivity {
     private TextView statusText;
     private Button startButton, stopButton, homeButton, modeGameButton;
     private MaterialButtonToggleGroup modeGroup, durationGroup;
+    private TextView panelTitle, panelHint, ballStatus;
+    private View panelView;
+    private int roundSeconds = 30;                                // length of the timed round that was started
+    private long ballSeenMs;                                      // when the ball was last found, for the "ball in view" line
     private boolean showStats;                                    // the "Show speed line" setting of the shot screen
     private DribbleMode selectedMode = DribbleMode.TIMED;
     private GameScoreStore scoreStore;
@@ -101,7 +106,10 @@ public class DribbleActivity extends AppCompatActivity {
         durationGroup = findViewById(R.id.durationGroup);
         modeGameButton = findViewById(R.id.modeGame);
         scoreStore = new GameScoreStore(this);
-        overlayView.setBestScore(scoreStore.best());
+        panelTitle = findViewById(R.id.panelTitle);
+        panelHint = findViewById(R.id.panelHint);
+        ballStatus = findViewById(R.id.ballStatus);
+        panelView = findViewById(R.id.dribblePanel);
         modeGroup.check(R.id.modeTimed);
         durationGroup.check(R.id.duration30);
         // The listeners are added after the first check() calls, so only the user's taps buzz.
@@ -115,7 +123,11 @@ public class DribbleActivity extends AppCompatActivity {
         });
         startButton.setOnClickListener(v -> {
             tick(v);
-            if (selectedMode == DribbleMode.TIMED) pipeline.startRound(durationGroup.getCheckedButtonId() == R.id.duration60 ? 60 : 30);
+            if (selectedMode == DribbleMode.TIMED) {
+                roundSeconds = durationGroup.getCheckedButtonId() == R.id.duration60 ? 60 : 30;
+                overlayView.setRoundSeconds(roundSeconds);
+                pipeline.startRound(roundSeconds);
+            }
             else if (selectedMode == DribbleMode.FREE) pipeline.startFree();
             else pipeline.startGame();
         });
@@ -156,6 +168,39 @@ public class DribbleActivity extends AppCompatActivity {
         durationGroup.setVisibility(mode == DribbleMode.TIMED ? View.VISIBLE : View.GONE);
         stopButton.setText(mode == DribbleMode.FREE ? "End" : "Stop");
         if (mode == DribbleMode.GAME) pipeline.prepareGame();
+    }
+
+    /** The words on the card: what the chosen mode is, and whether the ball is being found. */
+    private void showPanel(DribblePipeline.FrameResult r, boolean inRound) {
+        int words = inRound ? View.GONE : View.VISIBLE;
+        panelTitle.setVisibility(words);
+        panelHint.setVisibility(words);
+        ballStatus.setVisibility(words);
+        panelView.setBackgroundResource(inRound ? 0 : R.drawable.bg_panel);       // during a round only the Stop button is left
+        if (inRound) return;
+        boolean done = r.state == DribbleRound.State.DONE;
+        String title, hint;
+        if (selectedMode == DribbleMode.GAME) {
+            title = "Catch the stars";
+            hint = "unavailable".equals(r.poseStatus) ? "Hand tracking is not available on this phone."
+                    : !"ready".equals(r.poseStatus) ? "Loading hand tracking..."
+                    : "Keep dribbling and touch the stars with either hand. Best " + scoreStore.best();
+        } else if (selectedMode == DribbleMode.FREE) {
+            title = "Free practice";
+            hint = "No clock. Tap End when you are done.";
+        } else {
+            int seconds = durationGroup.getCheckedButtonId() == R.id.duration60 ? 60 : 30;
+            title = "Timed round";
+            hint = "Stand about 3 m back so the whole bounce is in view. Best in " + seconds + " s: " + scoreStore.bestTimed(seconds);
+        }
+        panelTitle.setText(title);
+        panelHint.setText(hint);
+        startButton.setText(done ? "Go again" : "Start");
+        long now = SystemClock.elapsedRealtime();
+        if (!Double.isNaN(r.ballX)) ballSeenMs = now;
+        boolean seen = ballSeenMs > 0 && now - ballSeenMs < 1000;                 // held for a second so it does not flicker
+        ballStatus.setText(seen ? "\u25CF  Ball in view" : "\u25CB  Looking for the ball...");
+        ballStatus.setTextColor(seen ? 0xFF4FCB7A : 0xFFA39E92);
     }
 
     /** A short buzz that confirms a tap. */
@@ -210,8 +255,8 @@ public class DribbleActivity extends AppCompatActivity {
                 showControls(inRound);
                 // Start only looks pressable when it can work (the Game needs the hand model loaded).
                 startButton.setEnabled(!inRound && (selectedMode != DribbleMode.GAME || "ready".equals(result.poseStatus)));
+                showPanel(result, inRound);
                 modeGameButton.setEnabled(!"unavailable".equals(result.poseStatus));
-                overlayView.setPoseStatus(result.poseStatus);
                 // A new round really started: allow its score to be stored (not reset on the tap, the frame in flight may still be the old DONE).
                 if (result.state == DribbleRound.State.COUNTDOWN || result.state == DribbleRound.State.RUNNING) {
                     scoreSubmitted = false;
@@ -221,6 +266,11 @@ public class DribbleActivity extends AppCompatActivity {
                     scoreSubmitted = true;
                     overlayView.setNewBest(scoreStore.submit(result.game.score));
                     overlayView.setBestScore(scoreStore.best());
+                }
+                if (result.mode == DribbleMode.TIMED && result.state == DribbleRound.State.DONE && !scoreSubmitted) {
+                    scoreSubmitted = true;
+                    overlayView.setNewBest(scoreStore.submitTimed(roundSeconds, result.count));
+                    overlayView.setBestScore(scoreStore.bestTimed(roundSeconds));
                 }
             });
         } catch (RuntimeException e) {

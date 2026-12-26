@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import android.os.SystemClock;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
@@ -26,59 +28,74 @@ import java.util.Locale;
  */
 public class DribbleOverlayView extends View {
 
+    private static final int AMBER = 0xFFFFBC3D, INK = 0xFF1C1B18, PAPER = 0xFFF4F0E6, GLASS = 0xCC121210;
+
     private final Paint bigPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint midPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint smallPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint lightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint starPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint starEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path starPath = new Path();
+    private final RectF box = new RectF();
     private volatile DribbleMode selectedMode = DribbleMode.TIMED;
-    private volatile int bestScore;
+    private volatile int bestScore, roundSeconds = 30, reservedRight;
     private volatile boolean newBest;
-    private volatile String poseStatus = "off";
+    private int shownCount;                         // to notice a new dribble and "pop" the number
+    private long popStartMs, partyStartMs;
     private final float dp;
-    private volatile int reservedRight;
     private volatile DribblePipeline.FrameResult result;
 
     public DribbleOverlayView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = context.getResources().getDisplayMetrics().density;
         for (Paint p : new Paint[]{bigPaint, midPaint, smallPaint}) {
-            p.setColor(Color.WHITE);
+            p.setColor(PAPER);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            p.setShadowLayer(6 * dp, 0, 2 * dp, Color.argb(200, 0, 0, 0));
+            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            p.setShadowLayer(6 * dp, 0, 2 * dp, Color.argb(160, 0, 0, 0));
         }
-        bigPaint.setTextSize(120 * dp);
-        midPaint.setTextSize(44 * dp);
-        smallPaint.setTextSize(22 * dp);
+        bigPaint.setTextSize(130 * dp);
+        midPaint.setTextSize(34 * dp);
+        smallPaint.setTextSize(17 * dp);
+        ringPaint.setStyle(Paint.Style.STROKE);
+        ringPaint.setStrokeCap(Paint.Cap.ROUND);
         markerPaint.setStyle(Paint.Style.STROKE);
         markerPaint.setStrokeWidth(4 * dp);
-        markerPaint.setColor(Color.rgb(255, 160, 40));
-        starPaint.setColor(Color.rgb(255, 214, 10));
+        markerPaint.setColor(AMBER);
+        starPaint.setColor(AMBER);
         starEdgePaint.setStyle(Paint.Style.STROKE);
         starEdgePaint.setStrokeWidth(3 * dp);
-        starEdgePaint.setColor(Color.rgb(255, 140, 0));
+        starEdgePaint.setColor(0xFFEFA51E);
         handPaint.setStyle(Paint.Style.STROKE);
         handPaint.setStrokeWidth(4 * dp);
-        handPaint.setColor(Color.rgb(80, 220, 255));
+        handPaint.setColor(PAPER);
     }
 
     /** Called from the UI thread with the newest result. */
     public void setResult(DribblePipeline.FrameResult r) {
+        if (r.count > shownCount) popStartMs = SystemClock.uptimeMillis();
+        shownCount = r.count;
         result = r;
         invalidate();
     }
 
     public void setSelectedMode(DribbleMode m) { selectedMode = m; invalidate(); }
     public void setBestScore(int s) { bestScore = s; invalidate(); }
-    public void setNewBest(boolean b) { newBest = b; invalidate(); }
+    public void setRoundSeconds(int s) { roundSeconds = s; }
+
+    /** A new best throws confetti. */
+    public void setNewBest(boolean b) {
+        if (b && !newBest) partyStartMs = SystemClock.uptimeMillis();
+        newBest = b;
+        invalidate();
+    }
+
     /** Width in pixels taken by controls at the right edge (landscape); used before and after a round, when they are shown. */
     public void setReservedRight(int px) { reservedRight = px; invalidate(); }
-    public void setPoseStatus(String s) { poseStatus = s; invalidate(); }
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -97,59 +114,117 @@ public class DribbleOverlayView extends View {
             canvas.drawCircle(x, y, Math.max(12 * dp, (float) r.ballSize * scale / 2f), markerPaint);
         }
 
-        // Live light and LIVE / DEAD label, top left: only while the round is running (otherwise "DEAD" would be misleading).
-        if (r.state == DribbleRound.State.RUNNING) {
-            lightPaint.setColor(r.live ? Color.rgb(46, 200, 100) : Color.rgb(230, 70, 60));
-            float left = getPaddingLeft(), top = getPaddingTop();
-            canvas.drawCircle(left + 36 * dp, top + 40 * dp, 14 * dp, lightPaint);
-            smallPaint.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(r.live ? "LIVE" : "DEAD", left + 58 * dp, top + 48 * dp, smallPaint);
-            smallPaint.setTextAlign(Paint.Align.CENTER);
-        }
-
-        boolean game = r.mode == DribbleMode.GAME;
-        boolean free = r.mode == DribbleMode.FREE;
+        float cornerX = w - getPaddingRight() - 56 * dp, cornerY = getPaddingTop() + 56 * dp;
         switch (r.state) {
             case READY:
-                drawFitted(canvas, selectedMode == DribbleMode.GAME ? "Catch the stars" : "Stand back, ball in view", cx, h * 0.35f, midPaint);
-                String hint = selectedMode == DribbleMode.GAME
-                        ? ("unavailable".equals(poseStatus) ? "Hand tracking unavailable"
-                        : "ready".equals(poseStatus) ? "Keep dribbling, touch stars with either hand. Best " + bestScore
-                        : "Loading hand tracking...")
-                        : selectedMode == DribbleMode.FREE ? "Tap Start, tap End when you are done" : "Tap Start";
-                drawFitted(canvas, hint, cx, h * 0.35f + 52 * dp, smallPaint);
-                break;
+                break;                                              // the card with the controls says it all
             case COUNTDOWN:
-                drawFitted(canvas, String.format(Locale.US, "%.0f", r.secondsLeft), cx, h * 0.5f, bigPaint);
+                float left = (float) r.secondsLeft, fraction = left - (float) Math.floor(left);
+                ring(canvas, cx, h * 0.45f, 90 * dp, 10 * dp, fraction);
+                centred(canvas, String.valueOf((int) Math.ceil(left)), cx, h * 0.45f, bigPaint, 1f + 0.15f * fraction);
                 break;
             case RUNNING:
-                if (game) {
+                drawLive(canvas, r.live);
+                if (r.mode == DribbleMode.GAME) {
                     drawGame(canvas, r, w, h, cx);
-                } else if (free) {
-                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                    drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                    drawFitted(canvas, formatTime(r.elapsedSec), w - getPaddingRight() - 80 * dp, getPaddingTop() + 56 * dp, midPaint);
                 } else {
-                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                    drawFitted(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.38f + 56 * dp, midPaint);
-                    drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - getPaddingRight() - 70 * dp, getPaddingTop() + 56 * dp, midPaint);
+                    float pop = Math.max(0f, 1f - (SystemClock.uptimeMillis() - popStartMs) / 200f);
+                    centred(canvas, String.valueOf(r.count), cx, h * 0.42f, bigPaint, 1f + 0.22f * pop);
+                    pill(canvas, String.format(Locale.US, "%.1f per second", r.rate), cx, h * 0.42f + 96 * dp, GLASS, PAPER);
+                    if (pop > 0) postInvalidateOnAnimation();       // keep drawing until the pop has settled
+                }
+                if (r.mode == DribbleMode.FREE) {
+                    pill(canvas, formatTime(r.elapsedSec), cornerX, cornerY, GLASS, PAPER);
+                } else {
+                    float total = r.mode == DribbleMode.TIMED ? roundSeconds : 60f;
+                    fillPaint.setColor(GLASS);
+                    canvas.drawCircle(cornerX, cornerY, 40 * dp, fillPaint);
+                    ring(canvas, cornerX, cornerY, 34 * dp, 6 * dp, (float) r.secondsLeft / total);
+                    centred(canvas, String.format(Locale.US, "%.0f", r.secondsLeft), cornerX, cornerY, midPaint, 0.8f);
                 }
                 break;
             case DONE:
-                if (game && r.game != null) {
-                    drawFitted(canvas, String.valueOf(r.game.score), cx, h * 0.38f, bigPaint);
-                    drawFitted(canvas, String.format(Locale.US, "points - %d stars caught, %d missed", r.game.caught, r.game.missed), cx, h * 0.38f + 56 * dp, midPaint);
-                    drawFitted(canvas, newBest ? "New best!" : "Best " + bestScore, cx, h * 0.38f + 104 * dp, midPaint);
-                    drawFitted(canvas, String.format(Locale.US, "%d dribbles", r.count), cx, h * 0.38f + 148 * dp, smallPaint);
-                } else if (free) {
-                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                    drawFitted(canvas, String.format(Locale.US, "dribbles in %s - %.1f per second", formatTime(r.elapsedSec), r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
-                } else {
-                    drawFitted(canvas, String.valueOf(r.count), cx, h * 0.38f, bigPaint);
-                    drawFitted(canvas, String.format(Locale.US, "dribbles - %.1f per second", r.averagePerSecond), cx, h * 0.38f + 56 * dp, midPaint);
-                }
+                drawResult(canvas, r, cx, h);
                 break;
         }
+    }
+
+    /** The big number in a full ring, what it was, and the best (with confetti when it is a new one). */
+    private void drawResult(Canvas canvas, DribblePipeline.FrameResult r, float cx, float h) {
+        boolean game = r.mode == DribbleMode.GAME && r.game != null;
+        float cy = h * 0.34f, radius = 84 * dp;
+        fillPaint.setColor(GLASS);
+        canvas.drawCircle(cx, cy, radius + 8 * dp, fillPaint);
+        ring(canvas, cx, cy, radius, 10 * dp, 1f);
+        centred(canvas, String.valueOf(game ? r.game.score : r.count), cx, cy, bigPaint, 0.62f);
+        String what = game ? String.format(Locale.US, "points \u00B7 %d caught, %d missed", r.game.caught, r.game.missed)
+                : r.mode == DribbleMode.FREE ? String.format(Locale.US, "dribbles in %s \u00B7 %.1f per second", formatTime(r.elapsedSec), r.averagePerSecond)
+                : String.format(Locale.US, "dribbles \u00B7 %.1f per second", r.averagePerSecond);
+        pill(canvas, what, cx, cy + radius + 34 * dp, GLASS, PAPER);
+        if (r.mode != DribbleMode.FREE) {
+            pill(canvas, newBest ? "NEW BEST!" : "Best " + bestScore, cx, cy + radius + 74 * dp, newBest ? AMBER : GLASS, newBest ? INK : PAPER);
+        }
+        if (newBest) drawConfetti(canvas);
+    }
+
+    /** 70 small pieces falling for 2.5 s. Their places come from the piece's index, so nothing is stored or allocated. */
+    private void drawConfetti(Canvas canvas) {
+        float t = (SystemClock.uptimeMillis() - partyStartMs) / 2500f;
+        if (t >= 1f) return;
+        for (int i = 0; i < 70; i++) {
+            float x = (i * 0.6180339f % 1f) * getWidth() + (float) Math.sin(t * 9 + i) * 14 * dp;
+            float y = -30 * dp + t * (getHeight() + 60 * dp) * (0.75f + (i % 7) * 0.08f);
+            fillPaint.setColor(i % 3 == 0 ? PAPER : AMBER);
+            canvas.save();
+            canvas.rotate(t * 500 + i * 37, x, y);
+            canvas.drawRect(x - 4 * dp, y - 2.5f * dp, x + 4 * dp, y + 2.5f * dp, fillPaint);
+            canvas.restore();
+        }
+        postInvalidateOnAnimation();
+    }
+
+    /** Top left, while a round runs: green "LIVE", or a red reminder when the dribble has stopped. */
+    private void drawLive(Canvas canvas, boolean live) {
+        String text = live ? "LIVE" : "KEEP DRIBBLING";
+        float x = getPaddingLeft() + 16 * dp, y = getPaddingTop() + 40 * dp;
+        float width = smallPaint.measureText(text) + 46 * dp;
+        box.set(x, y - 18 * dp, x + width, y + 18 * dp);
+        fillPaint.setColor(GLASS);
+        canvas.drawRoundRect(box, 18 * dp, 18 * dp, fillPaint);
+        fillPaint.setColor(live ? 0xFF4FCB7A : 0xFFFF6F66);
+        canvas.drawCircle(x + 18 * dp, y, 6 * dp, fillPaint);
+        smallPaint.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(text, x + 32 * dp, y + 6 * dp, smallPaint);
+        smallPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    /** A grey circle with an amber arc for {@code fraction} of it, starting at the top. */
+    private void ring(Canvas canvas, float x, float y, float radius, float thickness, float fraction) {
+        box.set(x - radius, y - radius, x + radius, y + radius);
+        ringPaint.setStrokeWidth(thickness);
+        ringPaint.setColor(0x40F4F0E6);
+        canvas.drawOval(box, ringPaint);
+        ringPaint.setColor(AMBER);
+        canvas.drawArc(box, -90, 360 * Math.max(0f, Math.min(1f, fraction)), false, ringPaint);
+    }
+
+    /** Text centred on (x, y) both ways, optionally scaled around that point. */
+    private void centred(Canvas canvas, String text, float x, float y, Paint paint, float scale) {
+        canvas.save();
+        canvas.scale(scale, scale, x, y);
+        canvas.drawText(text, x, y - (paint.ascent() + paint.descent()) / 2f, paint);
+        canvas.restore();
+    }
+
+    /** Short text on a rounded background, centred on (x, y). */
+    private void pill(Canvas canvas, String text, float x, float y, int background, int color) {
+        float half = smallPaint.measureText(text) / 2f + 14 * dp;
+        box.set(x - half, y - 16 * dp, x + half, y + 16 * dp);
+        fillPaint.setColor(background);
+        canvas.drawRoundRect(box, 16 * dp, 16 * dp, fillPaint);
+        smallPaint.setColor(color);
+        centred(canvas, text, x, y, smallPaint, 1f);
+        smallPaint.setColor(PAPER);
     }
 
     private static String formatTime(double seconds) {
@@ -181,7 +256,6 @@ public class DribbleOverlayView extends View {
         for (StarGame.Hand hand : r.hands) {
             canvas.drawCircle(offX + (float) hand.x * unit, offY + (float) hand.y * unit, (float) hand.radius * unit, handPaint);
         }
-        drawFitted(canvas, String.format(Locale.US, "%.0f s", r.secondsLeft), w - getPaddingRight() - 70 * dp, getPaddingTop() + 56 * dp, midPaint);
     }
 
     /** A five-point star; grey while the dribble is dead (it would score nothing). */
@@ -195,7 +269,7 @@ public class DribbleOverlayView extends View {
             else starPath.lineTo(px, py);
         }
         starPath.close();
-        starPaint.setColor(live ? Color.rgb(255, 214, 10) : Color.rgb(150, 150, 150));
+        starPaint.setColor(live ? AMBER : Color.rgb(150, 150, 150));
         canvas.drawPath(starPath, starPaint);
         canvas.drawPath(starPath, starEdgePaint);
     }
