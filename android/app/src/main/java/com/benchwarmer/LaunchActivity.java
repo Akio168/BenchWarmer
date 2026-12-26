@@ -76,13 +76,14 @@ public class LaunchActivity extends AppCompatActivity {
 
     private HomeStats stats;                    // what the screen shows now (rebuilt every time it comes back)
     private SessionRecord featured;             // the session in the big card, or null before the first one
+    private List<SessionRecord> sessions = new ArrayList<>();    // newest first
 
     /** Redrawn every time the screen comes back, so a session that just ended is shown. */
     @Override
     protected void onResume() {
         super.onResume();
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
-        List<SessionRecord> sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
+        sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
         stats = new HomeStats(sessions, SESSIONS_IN_CHART);
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
@@ -92,7 +93,7 @@ public class LaunchActivity extends AppCompatActivity {
         findViewById(R.id.totals).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.lastTitle).setVisibility(any ? View.VISIBLE : View.GONE);
-        showRecent(sessions);
+        if (!any) showRecent();                             // with sessions, show() below fills the list
         if (any) {
             float[] values = new float[stats.trend.size()];
             for (int i = 0; i < values.length; i++) values[i] = (float) stats.trend.get(i).percent();
@@ -110,14 +111,14 @@ public class LaunchActivity extends AppCompatActivity {
         }
     }
 
-    /** The three newest sessions as rows; tapping one opens its shot map. */
-    private void showRecent(List<SessionRecord> sessions) {
+    /** Up to three of the newest sessions that are NOT in the big card, as rows; tapping one opens its shot map. */
+    private void showRecent() {
         ViewGroup list = findViewById(R.id.recentList);
         list.removeAllViews();
-        // from the second newest: the newest one is already the big card above
         findViewById(R.id.recentTitle).setVisibility(sessions.size() > 1 ? View.VISIBLE : View.GONE);
-        for (int i = 1; i < Math.min(4, sessions.size()); i++) {
-            SessionRecord r = sessions.get(i);
+        for (SessionRecord r : sessions) {
+            if (r == featured) continue;                    // already in the big card above
+            if (list.getChildCount() == 3) break;
             View row = HistoryRows.row(getLayoutInflater(), list, r);
             row.setOnClickListener(v -> HistoryActivity.openMap(this, r));
             list.addView(row);
@@ -127,6 +128,7 @@ public class LaunchActivity extends AppCompatActivity {
     /** Puts one session in the big card. */
     private void show(SessionRecord r) {
         featured = r;
+        showRecent();
         boolean newest = r == stats.trend.get(stats.trend.size() - 1);       // the chart runs oldest to newest
         ((TextView) findViewById(R.id.lastTitle)).setText(newest ? "Last session" : "Earlier session");
         ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
