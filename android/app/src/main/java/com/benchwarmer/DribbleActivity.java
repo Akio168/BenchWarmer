@@ -13,6 +13,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
@@ -66,6 +67,7 @@ public class DribbleActivity extends AppCompatActivity {
     // That is accepted: the phone is leaned and left in place during a round (android:configChanges would leave the camera rotation stale).
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);   // camera screens are always dark
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_dribble);

@@ -42,9 +42,9 @@ public class TrendView extends View {
     public TrendView(Context context, AttributeSet attrs) {
         super(context, attrs);
         dp = getResources().getDisplayMetrics().density;
-        grid.setColor(ContextCompat.getColor(context, R.color.court_line));
+        grid.setColor(ContextCompat.getColor(context, R.color.hairline));
         grid.setStrokeWidth(dp);
-        label.setColor(ContextCompat.getColor(context, R.color.white));
+        label.setColor(ContextCompat.getColor(context, R.color.text_primary));
         label.setTextSize(14 * dp);
         label.setTextAlign(Paint.Align.CENTER);
         label.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -85,7 +85,7 @@ public class TrendView extends View {
         for (int i = 0; i < values.length; i++) {
             float cx = axisWidth + slot * (i + 0.5f);
             float h = height * values[i] / 100f * grow;
-            bar.setColor(ContextCompat.getColor(getContext(), i == selected ? R.color.accent_green : R.color.bar_idle));
+            bar.setColor(ContextCompat.getColor(getContext(), i == selected ? R.color.action : R.color.bar_idle));
             rect.set(cx - width / 2, bottom - Math.max(h, 2 * dp), cx + width / 2, bottom);
             float r = Math.min(4 * dp, rect.height() / 2);
             path.reset();

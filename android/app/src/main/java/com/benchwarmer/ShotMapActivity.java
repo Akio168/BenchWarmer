@@ -1,5 +1,6 @@
 package com.benchwarmer;
 
+import com.benchwarmer.ui.Appearance;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.TextView;
@@ -36,6 +37,7 @@ public class ShotMapActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_shot_map);
+        Appearance.matchSystemBars(this);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);

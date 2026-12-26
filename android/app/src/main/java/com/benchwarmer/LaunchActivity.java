@@ -1,9 +1,11 @@
 package com.benchwarmer;
 
+import com.benchwarmer.ui.Appearance;
 import android.app.Activity;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -11,12 +13,14 @@ import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.benchwarmer.data.HomeStats;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtModel;
@@ -158,12 +162,23 @@ public class LaunchActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_launch);
+        Appearance.matchSystemBars(this);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.launchRoot), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
         // An Intent is Android's message for "open this screen".
+        MaterialButtonToggleGroup theme = findViewById(R.id.themeChoice);
+        int saved = Appearance.saved(this);
+        theme.check(saved == AppCompatDelegate.MODE_NIGHT_NO ? R.id.themeLight
+                : saved == AppCompatDelegate.MODE_NIGHT_YES ? R.id.themeDark : R.id.themeAuto);
+        theme.addOnButtonCheckedListener((group, id, checked) -> {        // added after check(), so only taps arrive here
+            if (!checked) return;
+            group.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            Appearance.choose(this, id == R.id.themeLight ? AppCompatDelegate.MODE_NIGHT_NO
+                    : id == R.id.themeDark ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        });
         findViewById(R.id.openShots).setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
         findViewById(R.id.openDribble).setOnClickListener(v -> startActivity(new Intent(this, DribbleActivity.class)));
         findViewById(R.id.historyAll).setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
