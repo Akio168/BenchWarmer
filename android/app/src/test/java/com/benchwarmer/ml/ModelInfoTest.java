@@ -68,4 +68,14 @@ public class ModelInfoTest {
         org.junit.Assert.assertFalse(ModelInfo.isShotDetectorCandidate("yolo26n_256_pose_int8.tflite"));
         org.junit.Assert.assertFalse(ModelInfo.isShotDetectorCandidate("pose_landmarker_lite.task"));
     }
+
+    @Test
+    public void settingsMenuOffersOnlyOurBallRim320Detectors() {
+        org.junit.Assert.assertTrue(ModelInfo.isMenuDetector("yolo26n_320_ballrim_court_v4_int8.tflite"));
+        org.junit.Assert.assertTrue(ModelInfo.isMenuDetector("yolo26n_320_ballrim_v1_int8.tflite"));
+        String[] hidden = {"yolo26n_256_ballrim_v1_int8.tflite", "yolo26n_256_ballrimperson_v2_int8.tflite",
+                "yolo26n_320_ballrimperson_v2_int8.tflite", "yolo26n_320_ballrim_dribble_v1_int8.tflite",
+                "yolo26n_320_int8.tflite", "yolo11n_320_fp32.tflite"};
+        for (String name : hidden) org.junit.Assert.assertFalse(name, ModelInfo.isMenuDetector(name));
+    }
 }

@@ -386,7 +386,18 @@ public final class VisionPipeline implements AutoCloseable {
 
     /** Called from the UI thread (button tap). Takes effect on the next frame. */
     public void cycleDetector() {
-        requestedDetector = (requestedDetector + 1) % detectorOptions.size();
+        // The full list (GPU and CPU for every file) stays for adb benchmarks and the person detector; the button only
+        // steps through our own ball+rim models on the GPU. Without any of those, it steps through everything.
+        int size = detectorOptions.size();
+        for (int step = 1; step <= size; step++) {
+            int i = (requestedDetector + step) % size;
+            DetectorOption o = detectorOptions.get(i);
+            if (o.asset != null && o.backend == YoloDetector.Backend.GPU && ModelInfo.isMenuDetector(o.asset)) {
+                requestedDetector = i;
+                return;
+            }
+        }
+        requestedDetector = (requestedDetector + 1) % size;
     }
 
     /** UI thread: Start button. Score 0/0, counting and recording on, from the next frame. */

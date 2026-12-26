@@ -39,6 +39,14 @@ public final class ModelInfo {
         return CocoLabels.NAMES;
     }
 
+    /**
+     * Is this file offered by the Detector button in Settings? Only our own 320 ball+rim detectors (the newest one and the
+     * older one to fall back to). Everything else in assets/ is for benchmarks, the person detector or the dribble screen.
+     */
+    public static boolean isMenuDetector(String fileName) {
+        return fileName.contains("_320_ballrim_") && isShotDetectorCandidate(fileName);
+    }
+
     /** True for the dribble-only ball detector (e.g. yolo26n_320_ballrim_dribble_v1_int8.tflite, notebook 11). */
     public static boolean isDribbleModel(String fileName) {
         return fileName.contains("_dribble_");
