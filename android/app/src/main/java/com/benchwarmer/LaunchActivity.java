@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
+import android.transition.TransitionManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
@@ -137,19 +138,42 @@ public class LaunchActivity extends AppCompatActivity {
         }
     }
 
-    /** The player card: jersey, name, position and height, and the shots of this week against the goal. */
+    /** The player card (jersey, name, position, height) and the weekly goals under it. */
     private void showPlayer() {
         PlayerProfile p = new PlayerStore(this).load();
         ((JerseyView) findViewById(R.id.jersey)).setNumber(p.number);
         ((TextView) findViewById(R.id.playerTitle)).setText(!p.name.isEmpty() ? p.name : p.isEmpty() ? "Set up your player card" : "Your player card");
         String detail = p.detail();
         ((TextView) findViewById(R.id.playerDetail)).setText(detail.isEmpty() ? "Tap to add your number and position" : detail);
-        int shots = WeeklyGoal.shotsThisWeek(sessions, System.currentTimeMillis());
-        LinearProgressIndicator bar = findViewById(R.id.goalBar);
-        bar.setMax(WeeklyGoal.SHOTS);
-        bar.setProgressCompat(Math.min(shots, WeeklyGoal.SHOTS), true);
-        ((TextView) findViewById(R.id.goalText)).setText(shots >= WeeklyGoal.SHOTS
-                ? "Weekly goal reached: " + shots + " shots" : shots + " of " + WeeklyGoal.SHOTS + " shots this week");
+        showGoals(p);
+    }
+
+    /** One row per goal of the player's position. The first child of the list is its heading, so rows start at 1. */
+    private void showGoals(PlayerProfile p) {
+        ViewGroup list = findViewById(R.id.goalList);
+        while (list.getChildCount() > 1) list.removeViewAt(1);
+        List<WeeklyGoal> goals = WeeklyGoal.forPosition(p.position, sessions, System.currentTimeMillis());
+        int reached = 0;
+        for (WeeklyGoal g : goals) {
+            if (g.reached()) reached++;
+            View row = getLayoutInflater().inflate(R.layout.row_goal, list, false);
+            ((TextView) row.findViewById(R.id.goalName)).setText(g.label);
+            ((TextView) row.findViewById(R.id.goalCount)).setText(g.needsMap ? "needs court setup"
+                    : g.reached() ? "done \u2713 " + g.done : g.done + " / " + g.target);
+            LinearProgressIndicator bar = row.findViewById(R.id.goalBar);
+            bar.setMax(g.target);
+            bar.setProgressCompat(Math.min(g.done, g.target), true);                     // true = the bar grows to its value
+            TextView tip = row.findViewById(R.id.goalTip);
+            tip.setText(g.needsMap ? "Calibrate the court (menu on the shooting screen) so shots are placed on the map. " + g.tip : g.tip);
+            row.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                TransitionManager.beginDelayedTransition((ViewGroup) findViewById(R.id.homeContent));   // slide open, not jump
+                tip.setVisibility(tip.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+            });
+            list.addView(row);
+        }
+        ((TextView) findViewById(R.id.goalText)).setText(reached == goals.size() ? "All weekly goals reached"
+                : reached + " of " + goals.size() + (goals.size() == 1 ? " weekly goal" : " weekly goals") + " reached");
     }
 
     /** The bottom sheet where the player fills in the card. */
