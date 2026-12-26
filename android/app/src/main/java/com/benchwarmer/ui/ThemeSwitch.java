@@ -80,7 +80,7 @@ public class ThemeSwitch extends View {
         float t = Math.max(0f, Math.min(1f, night));                          // the overshoot only moves the thumb
         track.set(0, top, w, top + h);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ColorUtils.blendARGB(0xFFB9B9C1, 0xFF2C2C2E, t));
+        paint.setColor(ColorUtils.blendARGB(0xFFC9C3B2, 0xFF2B2A25, t));
         canvas.drawRoundRect(track, h / 2f, h / 2f, paint);
 
         // stars, on the side the thumb has left
@@ -91,10 +91,10 @@ public class ThemeSwitch extends View {
 
         float r = h / 2f - 4 * dp;
         float cx = h / 2f + (w - h) * night, cy = top + h / 2f;
-        paint.setColor(ColorUtils.blendARGB(0xFF111113, 0xFFF2F2F7, t));
+        paint.setColor(ColorUtils.blendARGB(0xFFEFA51E, 0xFFF4F0E6, t));
         canvas.drawCircle(cx, cy, r, paint);
 
-        int icon = ColorUtils.blendARGB(0xFFFFFFFF, 0xFF111113, t);
+        int icon = ColorUtils.blendARGB(0xFF1C1B18, 0xFF1C1B18, t);
         paint.setColor(icon);
         float core = r * (0.34f + 0.24f * t);                                  // sun disc grows into the moon
         disc.reset();

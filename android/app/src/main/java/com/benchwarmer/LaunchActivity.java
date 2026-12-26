@@ -9,6 +9,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,6 +23,15 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.benchwarmer.data.HomeStats;
+import com.benchwarmer.data.PlayerProfile;
+import com.benchwarmer.data.PlayerStore;
+import com.benchwarmer.data.WeeklyGoal;
+import com.benchwarmer.ui.JerseyView;
+import com.benchwarmer.ui.LoadingView;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtModel;
@@ -77,6 +87,7 @@ public class LaunchActivity extends AppCompatActivity {
     private HomeStats stats;                    // what the screen shows now (rebuilt every time it comes back)
     private SessionRecord featured;             // the session in the big card, or null before the first one
     private List<SessionRecord> sessions = new ArrayList<>();    // newest first
+    private static boolean loadingShown;                         // static: once per app start, not on every rotation or theme change
 
     /** Redrawn every time the screen comes back, so a session that just ended is shown. */
     @Override
@@ -88,6 +99,7 @@ public class LaunchActivity extends AppCompatActivity {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
 
+        showPlayer();
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.totals).setVisibility(any ? View.VISIBLE : View.GONE);
@@ -123,6 +135,50 @@ public class LaunchActivity extends AppCompatActivity {
             row.setOnClickListener(v -> HistoryActivity.openMap(this, r));
             list.addView(row);
         }
+    }
+
+    /** The player card: jersey, name, position and height, and the shots of this week against the goal. */
+    private void showPlayer() {
+        PlayerProfile p = new PlayerStore(this).load();
+        ((JerseyView) findViewById(R.id.jersey)).setNumber(p.number);
+        ((TextView) findViewById(R.id.playerTitle)).setText(!p.name.isEmpty() ? p.name : p.isEmpty() ? "Set up your player card" : "Your player card");
+        String detail = p.detail();
+        ((TextView) findViewById(R.id.playerDetail)).setText(detail.isEmpty() ? "Tap to add your number and position" : detail);
+        int shots = WeeklyGoal.shotsThisWeek(sessions, System.currentTimeMillis());
+        LinearProgressIndicator bar = findViewById(R.id.goalBar);
+        bar.setMax(WeeklyGoal.SHOTS);
+        bar.setProgressCompat(Math.min(shots, WeeklyGoal.SHOTS), true);
+        ((TextView) findViewById(R.id.goalText)).setText(shots >= WeeklyGoal.SHOTS
+                ? "Weekly goal reached: " + shots + " shots" : shots + " of " + WeeklyGoal.SHOTS + " shots this week");
+    }
+
+    /** The bottom sheet where the player fills in the card. */
+    private void editPlayer() {
+        PlayerStore store = new PlayerStore(this);
+        store.setAsked();
+        PlayerProfile p = store.load();
+        BottomSheetDialog sheet = new BottomSheetDialog(this);
+        sheet.setContentView(R.layout.dialog_player);
+        EditText name = sheet.findViewById(R.id.playerName), number = sheet.findViewById(R.id.playerNumber),
+                height = sheet.findViewById(R.id.playerHeight);
+        MaterialButtonToggleGroup position = sheet.findViewById(R.id.playerPosition);
+        int[] ids = {R.id.positionGuard, R.id.positionWing, R.id.positionBig};       // same order as PlayerProfile.POSITIONS
+        name.setText(p.name);
+        if (p.number >= 0) number.setText(String.valueOf(p.number));
+        if (p.heightCm > 0) height.setText(String.valueOf(p.heightCm));
+        for (int i = 0; i < ids.length; i++) if (PlayerProfile.POSITIONS[i].equals(p.position)) position.check(ids[i]);
+        sheet.findViewById(R.id.playerSave).setOnClickListener(v -> {
+            String chosen = "";
+            for (int i = 0; i < ids.length; i++) if (position.getCheckedButtonId() == ids[i]) chosen = PlayerProfile.POSITIONS[i];
+            store.save(new PlayerProfile(name.getText().toString(), PlayerProfile.parse(number.getText().toString(), -1),
+                    chosen, PlayerProfile.parse(height.getText().toString(), 0)));
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            sheet.dismiss();
+            showPlayer();
+        });
+        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.show();
     }
 
     /** Puts one session in the big card. */
@@ -217,7 +273,16 @@ public class LaunchActivity extends AppCompatActivity {
             if (featured != null) HistoryActivity.openMap(this, featured);
         });
         ((TrendView) findViewById(R.id.trend)).setOnPick(i -> show(stats.trend.get(i)));
+        findViewById(R.id.playerCard).setOnClickListener(v -> editPlayer());
         if (savedInstanceState == null) slideIn();
+        boolean screenshot = getIntent().hasExtra("ui_demo_history");
+        // The loading screen lies on top of the page; "ui_no_loading" lets screenshots skip it.
+        if (savedInstanceState == null && !loadingShown && !getIntent().hasExtra("ui_no_loading")) {
+            loadingShown = true;
+            addContentView(new LoadingView(this), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (getIntent().hasExtra("ui_player")) editPlayer();                          // screenshots
+        else if (!screenshot && !new PlayerStore(this).wasAsked()) editPlayer();      // offered once, on the first start
         if (getIntent().hasExtra("ui_scroll_end")) {                       // for screenshots: show the bottom of the page
             ScrollView scroll = findViewById(R.id.homeScroll);
             scroll.postDelayed(() -> scroll.fullScroll(View.FOCUS_DOWN), 1500);

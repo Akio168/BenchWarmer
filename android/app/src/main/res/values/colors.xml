@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- LIGHT colours; values-night/colors.xml has the dark ones. Neutral greys only: green and red are kept for make / miss. -->
+    <!-- LIGHT colours; values-night/colors.xml has the dark ones. Warm neutrals and one amber (design "the h is a chair"). Green and red are only for make / miss. -->
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="bg">#E4E4E8</color>
-    <color name="surface">#F4F4F6</color>
-    <color name="surface_high">#DADADF</color>
-    <color name="hairline">#2E000000</color>
-    <color name="text_primary">#0B0B0D</color>
-    <color name="text_soft">#232326</color>
-    <color name="text_muted">#47474C</color>
-    <color name="action">#111113</color>
-    <color name="on_action">#FFFFFF</color>
-    <color name="make">#146C2E</color>
-    <color name="miss">#B00020</color>
-    <color name="bar_idle">#B4B4BA</color>
+    <color name="bg">#ECE8DD</color>
+    <color name="surface">#F8F6F0</color>
+    <color name="surface_high">#E0DBCD</color>
+    <color name="hairline">#261C1B18</color>
+    <color name="text_primary">#1C1B18</color>
+    <color name="text_soft">#34322C</color>
+    <color name="text_muted">#57534A</color>
+    <color name="action">#EFA51E</color>
+    <color name="on_action">#1C1B18</color>
+    <color name="make">#1B6E3A</color>
+    <color name="miss">#B02A25</color>
+    <color name="bar_idle">#BEB8A8</color>
     <color name="disabled_text">#4D000000</color>
-    <color name="court_floor">#F4F4F6</color>
-    <color name="court_key">#E4E4E8</color>
-    <color name="court_lines">#6C6C70</color>
+    <color name="court_floor">#F8F6F0</color>
+    <color name="court_key">#ECE8DD</color>
+    <color name="court_lines">#7A7568</color>
 </resources>

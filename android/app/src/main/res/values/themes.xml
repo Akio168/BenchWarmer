@@ -21,6 +21,9 @@
         <item name="colorOutlineVariant">@color/hairline</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="elevationOverlayEnabled">false</item>
+        <item name="materialAlertDialogTheme">@style/InkDialog</item>
+        <item name="alertDialogTheme">@style/InkDialog</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#121210</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
     </style>
 
@@ -170,5 +173,9 @@
     <!-- On / off switch: a tick or a cross inside the thumb. -->
     <style name="Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
         <item name="thumbIcon">@drawable/switch_thumb</item>
+    </style>
+
+    <style name="InkDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/text_primary</item>
     </style>
 </resources>
