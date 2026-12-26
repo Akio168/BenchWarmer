@@ -1,12 +1,13 @@
 package com.benchwarmer.data;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 public class PlayerProfileTest {
 
@@ -26,11 +27,34 @@ public class PlayerProfileTest {
         assertEquals(0, PlayerProfile.parse(" 0 ", -1));
     }
 
+    private static final long DAY = 24L * 60 * 60 * 1000, NOW = 100 * DAY;
+
+    private static SessionRecord session(long daysAgo, int makes, int attempts, SessionRecord.Spot... spots) {
+        return new SessionRecord(NOW - daysAgo * DAY, 60, makes, attempts, 1, "sideline", "FIBA", "", Arrays.asList(spots));
+    }
+
     @Test
     public void weeklyGoalCountsOnlyTheLastSevenDays() {
-        long day = 24L * 60 * 60 * 1000, now = 100 * day;
-        SessionRecord recent = new SessionRecord(now - day, 60, 3, 10, 1, "sideline", "FIBA", "", new ArrayList<>());
-        SessionRecord old = new SessionRecord(now - 8 * day, 60, 3, 40, 1, "sideline", "FIBA", "", new ArrayList<>());
-        assertEquals(10, WeeklyGoal.shotsThisWeek(Arrays.asList(recent, old), now));
+        List<WeeklyGoal> goals = WeeklyGoal.forPosition("", Arrays.asList(session(1, 3, 10), session(8, 3, 40)), NOW);
+        assertEquals(1, goals.size());
+        assertEquals(10, goals.get(0).done);
+    }
+
+    @Test
+    public void eachPositionCountsItsOwnZones() {
+        // metres from the basket: under it (paint), straight out beyond the arc (three), far to the side by the baseline (corner three)
+        SessionRecord s = session(1, 2, 3, new SessionRecord.Spot(0, 1, true), new SessionRecord.Spot(0, 7.5, false),
+                new SessionRecord.Spot(7.0, 0, true));
+        List<SessionRecord> list = Arrays.asList(s);
+        assertEquals(2, WeeklyGoal.forPosition("Guard", list, NOW).get(1).done);        // both threes
+        assertEquals(1, WeeklyGoal.forPosition("Wing", list, NOW).get(1).done);         // the corner one
+        assertEquals(1, WeeklyGoal.forPosition("Big", list, NOW).get(1).done);          // the paint one
+    }
+
+    @Test
+    public void zoneGoalsSayWhenThereAreNoShotPositions() {
+        List<WeeklyGoal> goals = WeeklyGoal.forPosition("Big", Arrays.asList(session(1, 5, 10)), NOW);
+        assertTrue(goals.get(1).needsMap);
+        assertFalse(goals.get(0).needsMap);
     }
 }
