@@ -2,6 +2,12 @@ package com.benchwarmer.ui;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.LightingColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.os.SystemClock;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,12 +21,13 @@ import androidx.core.content.ContextCompat;
 import com.benchwarmer.R;
 
 /**
- * The loading screen: the ball drops into the h-shaped chair, squashes, hops once and settles, while the chair warms up from the floor
- * to the seat. Then it fades away. A tap skips it. All drawn with Canvas in the logo's own 108 x 108 coordinates.
+ * The loading screen. With pictures of a recorded shot ({@link #setClip}) it plays them, blurred and darkened, behind the wordmark.
+ * Without any: the ball drops into the h-shaped chair, squashes, hops once and settles, while the chair warms up from the floor to
+ * the seat (drawn in the logo's own 108 x 108 coordinates). Then it fades away. A tap skips it.
  */
 public class LoadingView extends View {
 
-    private static final long LENGTH_MS = 1700;
+    private static final long LENGTH_MS = 2200, FRAME_MS = 140;     // about the real gap between saved pictures
 
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), warm = new Paint(Paint.ANTI_ALIAS_FLAG),
             ball = new Paint(Paint.ANTI_ALIAS_FLAG), seam = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -29,6 +36,11 @@ public class LoadingView extends View {
     private final float dp;
     private float t;                                  // 0 at the start of the animation, 1 at the end
     private ValueAnimator animator;
+    private Bitmap[] clip;                            // null = no shot pictures on this phone
+    private boolean waiting = true;                   // still reading them: the drawing does not start, so it is not swapped away
+    private long clipStartMs;
+    private final Paint photo = new Paint(Paint.FILTER_BITMAP_FLAG), scrim = new Paint();
+    private final Rect screen = new Rect();
 
     public LoadingView(Context context) {
         super(context);
@@ -60,9 +72,26 @@ public class LoadingView extends View {
         seams.moveTo(51, 28.74f);
         seams.quadTo(64.48f, 35.97f, 64, 51.26f);
         wordmark = ContextCompat.getDrawable(context, R.drawable.wordmark_on_dark);
+        photo.setColorFilter(new LightingColorFilter(0xFFE8C8, 0));          // a warm tint, like the brand's amber light
         setClickable(true);                           // swallow taps so nothing behind is pressed by accident
         setContentDescription("Loading BenchWarmer");
         setOnClickListener(v -> finish(0));
+    }
+
+    /** The shot to play behind the wordmark, or null if there is none; it arrives from a background thread. */
+    public void setClip(Bitmap[] frames) {
+        clip = frames;
+        waiting = false;
+        clipStartMs = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        screen.set(0, 0, w, h);
+        // nearly clear at the top, almost the background colour from just below the middle, so the words are easy to read
+        scrim.setShader(new LinearGradient(0, 0, 0, h, new int[]{0x55121210, 0x55121210, 0xE6121210, 0xF2121210},
+                new float[]{0f, 0.45f, 0.72f, 1f}, Shader.TileMode.CLAMP));
     }
 
     /** Plays once, then removes itself. */
@@ -104,6 +133,15 @@ public class LoadingView extends View {
         canvas.drawColor(0xFF121210);
         float w = getWidth(), h = getHeight();
         float unit = 2.4f * dp;                       // one logo unit
+        if (clip != null) {
+            long since = SystemClock.uptimeMillis() - clipStartMs;
+            photo.setAlpha((int) Math.min(255, since * 255 / 250));           // fades in from the background colour
+            canvas.drawBitmap(clip[(int) Math.min(clip.length - 1, since / FRAME_MS)], null, screen, photo);
+            canvas.drawRect(screen, scrim);
+            drawWords(canvas, w, h, 0.72f);
+            return;
+        }
+        if (waiting) return;                          // a few tenths of a second of plain background
         canvas.save();
         canvas.translate(w / 2f - 54 * unit, h * 0.40f - 54 * unit);
         canvas.scale(unit, unit);
@@ -126,8 +164,12 @@ public class LoadingView extends View {
         canvas.drawPath(seams, seam);
         canvas.restore();
 
-        int alpha = (int) (255 * part(0.3f, 0.6f));
-        int markW = (int) (232 * dp), markH = (int) (32.5f * dp), top = (int) (h * 0.58f);
+        drawWords(canvas, w, h, 0.58f);
+    }
+
+    private void drawWords(Canvas canvas, float w, float h, float height) {
+        int alpha = (int) (255 * part(0.1f, 0.45f));
+        int markW = (int) (232 * dp), markH = (int) (32.5f * dp), top = (int) (h * height);
         wordmark.setBounds((int) (w - markW) / 2, top, (int) (w + markW) / 2, top + markH);
         wordmark.setAlpha(alpha);
         wordmark.draw(canvas);

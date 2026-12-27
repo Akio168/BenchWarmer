@@ -4,11 +4,14 @@ import com.benchwarmer.ui.Appearance;
 import android.app.Activity;
 import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.content.Context;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.transition.TransitionManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
@@ -34,6 +37,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.benchwarmer.data.SessionRecord;
+import com.benchwarmer.data.ShotClips;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.ui.HistoryRows;
@@ -103,6 +107,7 @@ public class LaunchActivity extends AppCompatActivity {
         showPlayer();
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
+        findViewById(R.id.recentBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.totals).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.lastTitle).setVisibility(any ? View.VISIBLE : View.GONE);
@@ -205,8 +210,25 @@ public class LaunchActivity extends AppCompatActivity {
         sheet.show();
     }
 
+    /** The session's own picture on top of its card, read in the background; a later tap on another session wins. */
+    private void showPhoto(SessionRecord r) {
+        ImageView photo = findViewById(R.id.featuredPhoto);
+        photo.setTag(r.recording);
+        photo.setVisibility(View.GONE);
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            Bitmap still = ShotClips.still(app, r.recording);
+            if (still != null) photo.post(() -> {
+                if (!r.recording.equals(photo.getTag())) return;
+                photo.setImageBitmap(still);
+                photo.setVisibility(View.VISIBLE);
+            });
+        }).start();
+    }
+
     /** Puts one session in the big card. */
     private void show(SessionRecord r) {
+        showPhoto(r);
         featured = r;
         showRecent();
         boolean newest = r == stats.trend.get(stats.trend.size() - 1);       // the chart runs oldest to newest
@@ -303,7 +325,16 @@ public class LaunchActivity extends AppCompatActivity {
         // The loading screen lies on top of the page; "ui_no_loading" lets screenshots skip it.
         if (savedInstanceState == null && !loadingShown && !getIntent().hasExtra("ui_no_loading")) {
             loadingShown = true;
-            addContentView(new LoadingView(this), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            LoadingView loading = new LoadingView(this);
+            addContentView(loading, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            Context app = getApplicationContext();
+            float aspect = getResources().getDisplayMetrics().widthPixels / (float) getResources().getDisplayMetrics().heightPixels;
+            new Thread(() -> {                                         // reading pictures must not block the screen
+                Bitmap[] ready = ShotClips.loadingClip(app);
+                if (ready != null) loading.post(() -> loading.setClip(ready));
+                Bitmap[] fresh = ShotClips.prepareLoadingClip(app, aspect);          // for next time, after a new session
+                if (ready == null) loading.post(() -> loading.setClip(fresh));      // the very first time: late but shown
+            }).start();
         }
         if (getIntent().hasExtra("ui_player")) editPlayer();                          // screenshots
         else if (!screenshot && !new PlayerStore(this).wasAsked()) editPlayer();      // offered once, on the first start
