@@ -205,7 +205,8 @@ public class MainActivity extends AppCompatActivity {
         uiDemo = getIntent() != null && getIntent().hasExtra("ui_demo");
         contestMode = getIntent() != null && getIntent().hasExtra(EXTRA_CONTEST);
         if (getIntent() != null && getIntent().hasExtra("ui_demo_map")) {        // for looking at the shot map design
-            startActivity(new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_DEMO, true));
+            startActivity(new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_DEMO, true)
+                    .putExtra(ShotMapActivity.EXTRA_SIDEWAYS, true));
         }
 
         hideSystemBars();
@@ -443,7 +444,8 @@ public class MainActivity extends AppCompatActivity {
     /** Opens the shot map with the located shots of this session. */
     private void showShotMap() {
         Intent i = new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_COURT, courtType.name())
-                .putExtra(ShotMapActivity.EXTRA_CALIBRATED, calibration != null).putExtra(ShotMapActivity.EXTRA_DEMO, uiDemo);
+                .putExtra(ShotMapActivity.EXTRA_CALIBRATED, calibration != null).putExtra(ShotMapActivity.EXTRA_DEMO, uiDemo)
+                .putExtra(ShotMapActivity.EXTRA_SIDEWAYS, true);
         VisionPipeline.SpotArrays spots = pipeline.shotSpots();
         i.putExtra(ShotMapActivity.EXTRA_XS, spots.xs).putExtra(ShotMapActivity.EXTRA_YS, spots.ys)
                 .putExtra(ShotMapActivity.EXTRA_MADE, spots.made).putExtra(ShotMapActivity.EXTRA_SHOTS_TOTAL, spots.shotsTotal);

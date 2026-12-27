@@ -73,6 +73,10 @@ public class HistoryActivity extends AppCompatActivity {
 
     /** The shot map of a saved session. */
     static void openMap(Activity from, SessionRecord r) {
+        from.startActivity(mapIntent(from, r));
+    }
+
+    static Intent mapIntent(Activity from, SessionRecord r) {
         int n = r.spots.size();
         double[] xs = new double[n], ys = new double[n];
         boolean[] made = new boolean[n];
@@ -81,11 +85,13 @@ public class HistoryActivity extends AppCompatActivity {
             ys[i] = r.spots.get(i).y;
             made[i] = r.spots.get(i).made;
         }
-        from.startActivity(new Intent(from, ShotMapActivity.class)
-                .putExtra(ShotMapActivity.EXTRA_TITLE, HistoryRows.date(r) + "\n" + r.makes + " / " + r.attempts)
+        return new Intent(from, ShotMapActivity.class)
+                .putExtra(ShotMapActivity.EXTRA_TITLE, HistoryRows.date(r))
+                .putExtra(ShotMapActivity.EXTRA_SIDEWAYS, from instanceof MainActivity)
+                .putExtra(ShotMapActivity.EXTRA_STARTED, r.startedAtMillis).putExtra(ShotMapActivity.EXTRA_MAKES_TOTAL, r.makes)
                 .putExtra(ShotMapActivity.EXTRA_COURT, r.court)
                 .putExtra(ShotMapActivity.EXTRA_CALIBRATED, n > 0)
                 .putExtra(ShotMapActivity.EXTRA_XS, xs).putExtra(ShotMapActivity.EXTRA_YS, ys)
-                .putExtra(ShotMapActivity.EXTRA_MADE, made).putExtra(ShotMapActivity.EXTRA_SHOTS_TOTAL, r.attempts));
+                .putExtra(ShotMapActivity.EXTRA_MADE, made).putExtra(ShotMapActivity.EXTRA_SHOTS_TOTAL, r.attempts);
     }
 }

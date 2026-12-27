@@ -51,7 +51,7 @@
         <activity
             android:name=".ShotMapActivity"
             android:exported="false"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="portrait" />
         <activity
             android:name=".HistoryActivity"
             android:exported="false"

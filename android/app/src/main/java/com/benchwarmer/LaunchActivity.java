@@ -513,6 +513,11 @@ public class LaunchActivity extends AppCompatActivity {
         });
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         setUpTabs(savedInstanceState);
+        // Screenshots from adb: --ez ui_map true opens the newest session's shot map (with any ui_area, ui_all_time, ui_filter).
+        if (getIntent().hasExtra("ui_map") && savedInstanceState == null) {
+            List<SessionRecord> all = HistoryRows.store(this).list();
+            if (!all.isEmpty()) startActivity(HistoryActivity.mapIntent(this, all.get(0)).putExtras(getIntent().getExtras()));
+        }
         findViewById(R.id.historyAll).setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         findViewById(R.id.featuredCard).setOnClickListener(v -> {
             if (featured != null) HistoryActivity.openMap(this, featured);
