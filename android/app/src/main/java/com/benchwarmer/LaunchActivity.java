@@ -5,6 +5,8 @@ import android.app.Activity;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.Context;
+import android.view.Window;
+import android.os.Build;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Bundle;
@@ -32,6 +34,8 @@ import com.benchwarmer.data.PlayerProfile;
 import com.benchwarmer.data.PlayerStore;
 import com.benchwarmer.data.WeeklyGoal;
 import com.benchwarmer.data.GameScoreStore;
+import com.benchwarmer.shots.ContestRound;
+import com.benchwarmer.ui.ContestBoardView;
 import com.benchwarmer.ui.CoachTab;
 import com.benchwarmer.ui.DribbleTab;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -235,6 +239,7 @@ public class LaunchActivity extends AppCompatActivity {
         sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         sheet.getBehavior().setSkipCollapsed(true);
         sheet.show();
+        darkNavigationBar(sheet);
     }
 
     /** The session's own picture on top of its card, read in the background. Sliding along the chart skips the ones passed by. */
@@ -259,15 +264,22 @@ public class LaunchActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    /** Puts one session in the big card. */
+    /** The session picked in the chart on Home, shown right above the bars. */
+    private void showPick(SessionRecord r) {
+        ((TextView) findViewById(R.id.trendScore)).setText(r.makes + "/" + r.attempts
+                + (r.attempts > 0 ? "  \u00B7  " + Math.round(100f * r.makes / r.attempts) + "%" : ""));
+        ((TextView) findViewById(R.id.trendCaption)).setText(HistoryRows.date(r) + "  \u00B7  "
+                + CameraPosition.fromTag(r.camera).label() + "  \u00B7  " + HistoryRows.length(r));
+        ((ShotMapView) findViewById(R.id.trendMap)).setData(new CourtModel(CourtModel.Type.fromName(r.court)), HistoryRows.spots(r));
+        findViewById(R.id.trendPick).setOnClickListener(v -> HistoryActivity.openMap(this, r));
+    }
+
+    /** Puts the newest session in the big card on the Shoot tab. */
     private void show(SessionRecord r) {
         showPhoto(r);
         featured = r;
-        ((TextView) findViewById(R.id.trendCaption)).setText(HistoryRows.date(r) + "  \u00B7  " + r.makes + "/" + r.attempts
-                + (r.attempts > 0 ? "  (" + Math.round(100f * r.makes / r.attempts) + "%)" : "") + ". Tap or slide the bars.");
+        showPick(r);
         showRecent();
-        boolean newest = r == stats.trend.get(stats.trend.size() - 1);       // the chart runs oldest to newest
-        ((TextView) findViewById(R.id.lastTitle)).setText(newest ? "Last session" : "Earlier session");
         ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
         ((TextView) findViewById(R.id.featuredScore)).setText(r.makes + "/" + r.attempts);
         ((TextView) findViewById(R.id.featuredDetail)).setText(CameraPosition.fromTag(r.camera).label() + " · "
@@ -392,10 +404,13 @@ public class LaunchActivity extends AppCompatActivity {
         boolean contest = shootingContest();
         findViewById(R.id.contestCard).setVisibility(contest ? View.VISIBLE : View.GONE);
         findViewById(R.id.shootHistory).setVisibility(contest ? View.GONE : View.VISIBLE);
-        int best = new GameScoreStore(this).bestContest();
+        GameScoreStore scores = new GameScoreStore(this);
+        int best = scores.bestContest();
+        ContestRound last = ContestRound.fromCode(scores.lastContest());
+        ((ContestBoardView) findViewById(R.id.contestBoard)).setRound(last);
         ((TextView) findViewById(R.id.contestCardBig)).setText(best == 0 ? "-- / 34" : best + " / 34");
-        ((TextView) findViewById(R.id.contestCardSmall)).setText((best == 0 ? "No full round yet." : "Your best round.")
-                + "\n5 balls from 5 spots, left corner to right corner. The last ball of spots 1 to 4 and every ball at spot 5 are worth 2.");
+        ((TextView) findViewById(R.id.contestCardSmall)).setText(best == 0 ? "No full round yet. Amber rings are money balls, worth 2."
+                : "Your best. Below: your last round, " + last.points() + " points. Amber rings are worth 2.");
         ((Button) findViewById(R.id.startShoot)).setText(contest ? "Start 3-point contest" : "Start free shooting");
         ((TextView) findViewById(R.id.shootCamera))
                 .setText("Camera: " + CameraPosition.fromTag(prefs.getString("camera_position", null)).label() + "  \u00B7  change");
@@ -432,6 +447,15 @@ public class LaunchActivity extends AppCompatActivity {
         return "  \u00B7  " + (diff >= 0 ? "+" : "") + diff + "% on the one before";
     }
 
+    /** A sheet has its own window: without this some phones draw a pale strip behind the gesture bar in the dark theme. */
+    private void darkNavigationBar(BottomSheetDialog sheet) {
+        Window window = sheet.getWindow();
+        if (window == null) return;
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        WindowCompat.getInsetsController(window, window.getDecorView())
+                .setAppearanceLightNavigationBars(getResources().getBoolean(R.bool.light_bars));
+    }
+
     private void showSettings() {
         BottomSheetDialog sheet = new BottomSheetDialog(this);
         sheet.setContentView(R.layout.dialog_hub_settings);
@@ -455,6 +479,7 @@ public class LaunchActivity extends AppCompatActivity {
         sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         sheet.getBehavior().setSkipCollapsed(true);
         sheet.show();
+        darkNavigationBar(sheet);
     }
 
     @Override
@@ -492,7 +517,7 @@ public class LaunchActivity extends AppCompatActivity {
         findViewById(R.id.featuredCard).setOnClickListener(v -> {
             if (featured != null) HistoryActivity.openMap(this, featured);
         });
-        ((TrendView) findViewById(R.id.trend)).setOnPick(i -> show(stats.trend.get(i)));
+        ((TrendView) findViewById(R.id.trend)).setOnPick(i -> showPick(stats.trend.get(i)));    // shown on Home itself; the Shoot tab keeps the newest
         findViewById(R.id.playerCard).setOnClickListener(v -> editPlayer());
         if (savedInstanceState == null) slideIn();
         boolean screenshot = getIntent().hasExtra("ui_demo_history") || getIntent().hasExtra("ui_empty");

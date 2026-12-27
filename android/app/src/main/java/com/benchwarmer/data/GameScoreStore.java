@@ -32,6 +32,15 @@ public final class GameScoreStore {
         if (points > bestContest()) prefs.edit().putInt("best_contest", points).apply();
     }
 
+    /** The last full contest round, as {@code ContestRound.code()}; empty before the first one. */
+    public String lastContest() {
+        return prefs.getString("last_contest", "");
+    }
+
+    public void saveLastContest(String code) {
+        prefs.edit().putString("last_contest", code).apply();
+    }
+
     /** The finished rounds, for the chart on the Dribble tab (see {@link DribbleHistory}). */
     public void addRound(String mode, int seconds, int count) {
         prefs.edit().putString("rounds", DribbleHistory.add(prefs.getString("rounds", ""), mode, seconds, count)).apply();

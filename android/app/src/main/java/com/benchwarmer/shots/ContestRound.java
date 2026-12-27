@@ -93,6 +93,19 @@ public final class ContestRound {
         return sum;
     }
 
+    /** The balls as text, "1" make and "0" miss, to keep the last round on the phone. */
+    public String code() {
+        StringBuilder s = new StringBuilder();
+        for (boolean made : shots) s.append(made ? '1' : '0');
+        return s.toString();
+    }
+
+    public static ContestRound fromCode(String code) {
+        ContestRound round = new ContestRound();
+        for (int i = 0; i < Math.min(code.length(), TOTAL); i++) round.shots.add(code.charAt(i) == '1');
+        return round;
+    }
+
     // Corrections made by hand on the result sheet.
 
     public void flip(int index) {

@@ -301,13 +301,44 @@
                         android:orientation="vertical"
                         android:padding="12dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <!-- The session picked in the chart below; tap it for the full shot map. -->
+                        <LinearLayout
+                            android:id="@+id/trendPick"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:id="@+id/trendCaption"
-                            android:text="Accuracy by session"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/trendScore"
+                                    style="@style/CardTitle" />
+
+                                <TextView
+                                    android:id="@+id/trendCaption"
+                                    style="@style/CardNote"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <com.benchwarmer.ui.ShotMapView
+                                android:id="@+id/trendMap"
+                                android:layout_width="68dp"
+                                android:layout_height="52dp" />
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_chevron" />
+                        </LinearLayout>
 
                         <com.benchwarmer.ui.TrendView
                             android:id="@+id/trend"
@@ -322,13 +353,18 @@
         </LinearLayout>
         </ScrollView>
 
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
         <Button
             android:id="@+id/continueButton"
             style="@style/PrimaryAction"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginStart="20dp"
-            android:layout_marginEnd="20dp" />
+            android:layout_height="52dp" />
+        </FrameLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -402,6 +438,12 @@
                 <TextView
                     android:id="@+id/contestCardSmall"
                     style="@style/CardNote" />
+
+                <com.benchwarmer.ui.ContestBoardView
+                    android:id="@+id/contestBoard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/shootHistory"
@@ -552,13 +594,19 @@
         </LinearLayout>
         </ScrollView>
 
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
         <Button
             android:id="@+id/startShoot"
             style="@style/PrimaryAction"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginStart="20dp"
             android:layout_marginEnd="20dp" />
+        </FrameLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -685,13 +733,19 @@
         </LinearLayout>
         </ScrollView>
 
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
         <Button
             android:id="@+id/startDribble"
             style="@style/PrimaryAction"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginStart="20dp"
             android:layout_marginEnd="20dp" />
+        </FrameLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -879,14 +933,19 @@
         </LinearLayout>
         </ScrollView>
 
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp">
+
         <Button
             android:id="@+id/filmButton"
             style="@style/PrimaryAction"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginStart="20dp"
-            android:layout_marginEnd="20dp"
             android:text="How to film your free throws" />
+        </FrameLayout>
         </LinearLayout>
 
     </FrameLayout>

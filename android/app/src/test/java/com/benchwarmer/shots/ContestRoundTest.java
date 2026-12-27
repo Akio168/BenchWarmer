@@ -103,4 +103,12 @@ public class ContestRoundTest {
         assertEquals("Left corner · MONEY BALL\n4 points", play("xxxx").status());
         assertEquals("All 25 shot\n34 points", play(repeat('x', 25)).status());
     }
+
+    @Test
+    public void aRoundSurvivesBeingKeptAsText() {
+        ContestRound round = ContestRound.fromCode("10011");
+        assertEquals("10011", round.code());
+        assertEquals(4, round.points());                     // make, make, money ball make
+        assertEquals(0, ContestRound.fromCode("").count());
+    }
 }

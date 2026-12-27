@@ -40,7 +40,8 @@ public final class ContestSheet {
         rows.setPadding(px(24), 0, px(24), 0);
     }
 
-    public static void show(Context context, ContestRound round, Runnable onClose) {
+    /** @param keep false for a made-up round: nothing is stored */
+    public static void show(Context context, ContestRound round, boolean keep, Runnable onClose) {
         ContestSheet sheet = new ContestSheet(context, round);
         ScrollView scroll = new ScrollView(context);
         scroll.addView(sheet.rows);
@@ -49,7 +50,11 @@ public final class ContestSheet {
                 .setView(scroll)
                 .setPositiveButton("Done", null)
                 .setOnDismissListener(d -> {
-                    if (round.full()) new GameScoreStore(context).submitContest(round.points());
+                    if (keep && round.full()) {
+                        GameScoreStore store = new GameScoreStore(context);
+                        store.submitContest(round.points());
+                        store.saveLastContest(round.code());
+                    }
                     onClose.run();
                 })
                 .show();

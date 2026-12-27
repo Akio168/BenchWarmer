@@ -318,7 +318,7 @@ public class MainActivity extends AppCompatActivity {
             ContestRound finished = contest;
             contest = null;
             showNoticeText();
-            if (!isFinishing() && !isDestroyed()) ContestSheet.show(this, finished, this::showNoticeText);
+            if (!isFinishing() && !isDestroyed()) ContestSheet.show(this, finished, true, this::showNoticeText);
             return;
         }
         if (contest.full()) pipeline.requestEnd();
@@ -689,7 +689,7 @@ public class MainActivity extends AppCompatActivity {
         if (intent != null && intent.hasExtra("ui_contest_results")) {            // made-up round, to look at the result sheet
             ContestRound demo = new ContestRound();
             for (int i = 1, made = 0; i <= 23; i++) demo.update(i, i % 3 == 0 ? made : ++made);
-            previewView.post(() -> ContestSheet.show(this, demo, () -> { }));
+            previewView.post(() -> ContestSheet.show(this, demo, false, () -> { }));
         }
         if (intent != null && intent.hasExtra("roi")) pipeline.setForceRoi(true);                 // crop pass every frame (benchmark)
         if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
