@@ -154,6 +154,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:layout_marginTop="14dp"
+                android:id="@+id/totalsTitle"
                 android:text="All time"
                 android:textColor="@color/text_primary"
                 android:textSize="20sp"
@@ -285,7 +286,8 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Accuracy by session. Tap or slide to look at one."
+                            android:id="@+id/trendCaption"
+                            android:text="Accuracy by session"
                             android:textColor="@color/text_muted"
                             android:textSize="12sp" />
 

@@ -49,6 +49,8 @@ import com.benchwarmer.ui.TrendView;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The start screen: choose the shot tracker or the dribble trainer (each opens its own full screen; Back returns here), and see
@@ -92,6 +94,8 @@ public class LaunchActivity extends AppCompatActivity {
     private HomeStats stats;                    // what the screen shows now (rebuilt every time it comes back)
     private SessionRecord featured;             // the session in the big card, or null before the first one
     private List<SessionRecord> sessions = new ArrayList<>();    // newest first
+    private final ExecutorService pictures = Executors.newSingleThreadExecutor();    // one reader, one picture at a time
+    private volatile String wantedPhoto = "";
     private static boolean loadingShown;                         // static: once per app start, not on every rotation or theme change
 
     /** Redrawn every time the screen comes back, so a session that just ended is shown. */
@@ -100,6 +104,7 @@ public class LaunchActivity extends AppCompatActivity {
         super.onResume();
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
         sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
+        if (getIntent().hasExtra("ui_empty")) sessions = new ArrayList<>();   // screenshots: the page before the first session
         stats = new HomeStats(sessions, SESSIONS_IN_CHART);
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
@@ -109,6 +114,7 @@ public class LaunchActivity extends AppCompatActivity {
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.recentBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.totals).setVisibility(any ? View.VISIBLE : View.GONE);
+        findViewById(R.id.totalsTitle).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.featuredNumbers).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.lastTitle).setVisibility(any ? View.VISIBLE : View.GONE);
         if (!any) showRecent();                             // with sessions, show() below fills the list
@@ -210,26 +216,34 @@ public class LaunchActivity extends AppCompatActivity {
         sheet.show();
     }
 
-    /** The session's own picture on top of its card, read in the background; a later tap on another session wins. */
+    /** The session's own picture on top of its card, read in the background. Sliding along the chart skips the ones passed by. */
     private void showPhoto(SessionRecord r) {
         ImageView photo = findViewById(R.id.featuredPhoto);
-        photo.setTag(r.recording);
-        photo.setVisibility(View.GONE);
+        wantedPhoto = r.recording;
         Context app = getApplicationContext();
-        new Thread(() -> {
+        pictures.execute(() -> {
+            if (!r.recording.equals(wantedPhoto)) return;             // another session was picked meanwhile
             Bitmap still = ShotClips.still(app, r.recording);
-            if (still != null) photo.post(() -> {
-                if (!r.recording.equals(photo.getTag())) return;
+            photo.post(() -> {                                        // the old picture stays until now, so nothing jumps
+                if (!r.recording.equals(wantedPhoto)) return;
                 photo.setImageBitmap(still);
-                photo.setVisibility(View.VISIBLE);
+                photo.setVisibility(still == null ? View.GONE : View.VISIBLE);
             });
-        }).start();
+        });
+    }
+
+    @Override
+    protected void onDestroy() {
+        pictures.shutdown();
+        super.onDestroy();
     }
 
     /** Puts one session in the big card. */
     private void show(SessionRecord r) {
         showPhoto(r);
         featured = r;
+        ((TextView) findViewById(R.id.trendCaption)).setText(HistoryRows.date(r) + "  \u00B7  " + r.makes + "/" + r.attempts
+                + (r.attempts > 0 ? "  (" + Math.round(100f * r.makes / r.attempts) + "%)" : "") + ". Tap or slide the bars.");
         showRecent();
         boolean newest = r == stats.trend.get(stats.trend.size() - 1);       // the chart runs oldest to newest
         ((TextView) findViewById(R.id.lastTitle)).setText(newest ? "Last session" : "Earlier session");
@@ -321,7 +335,7 @@ public class LaunchActivity extends AppCompatActivity {
         ((TrendView) findViewById(R.id.trend)).setOnPick(i -> show(stats.trend.get(i)));
         findViewById(R.id.playerCard).setOnClickListener(v -> editPlayer());
         if (savedInstanceState == null) slideIn();
-        boolean screenshot = getIntent().hasExtra("ui_demo_history");
+        boolean screenshot = getIntent().hasExtra("ui_demo_history") || getIntent().hasExtra("ui_empty");
         // The loading screen lies on top of the page; "ui_no_loading" lets screenshots skip it.
         if (savedInstanceState == null && !loadingShown && !getIntent().hasExtra("ui_no_loading")) {
             loadingShown = true;

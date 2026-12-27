@@ -27,7 +27,9 @@ import com.benchwarmer.R;
  */
 public class LoadingView extends View {
 
-    private static final long LENGTH_MS = 2200, FRAME_MS = 140;     // about the real gap between saved pictures
+    private static final long LENGTH_MS = 2200, WAIT_MS = 500;
+    private static final long FRAME_MS = 140;         // about the real gap between saved pictures
+    private static final long CLIP_MS = 1800;         // a long clip plays faster, so that it ends before the screen does
 
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), warm = new Paint(Paint.ANTI_ALIAS_FLAG),
             ball = new Paint(Paint.ANTI_ALIAS_FLAG), seam = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -37,7 +39,8 @@ public class LoadingView extends View {
     private float t;                                  // 0 at the start of the animation, 1 at the end
     private ValueAnimator animator;
     private Bitmap[] clip;                            // null = no shot pictures on this phone
-    private boolean waiting = true;                   // still reading them: the drawing does not start, so it is not swapped away
+    private boolean started;                          // the animation waits a moment for the pictures, the name is there at once
+    private final Runnable giveUp = () -> start(null);
     private long clipStartMs;
     private final Paint photo = new Paint(Paint.FILTER_BITMAP_FLAG), scrim = new Paint();
     private final Rect screen = new Rect();
@@ -80,9 +83,15 @@ public class LoadingView extends View {
 
     /** The shot to play behind the wordmark, or null if there is none; it arrives from a background thread. */
     public void setClip(Bitmap[] frames) {
+        if (!started) start(frames);                  // too late is ignored: the clip is kept for the next start
+    }
+
+    private void start(Bitmap[] frames) {
+        started = true;
+        removeCallbacks(giveUp);
         clip = frames;
-        waiting = false;
         clipStartMs = SystemClock.uptimeMillis();
+        if (animator != null) animator.start();
         invalidate();
     }
 
@@ -106,16 +115,19 @@ public class LoadingView extends View {
             invalidate();
             if (t >= 1f) finish(150);
         });
-        animator.start();
+        postDelayed(giveUp, WAIT_MS);
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(giveUp);
         if (animator != null) animator.cancel();
         super.onDetachedFromWindow();
     }
 
     private void finish(long delayMs) {
+        started = true;
+        removeCallbacks(giveUp);
         if (animator != null) animator.cancel();
         setClickable(false);
         animate().alpha(0f).setStartDelay(delayMs).setDuration(280).withEndAction(() -> {
@@ -133,15 +145,18 @@ public class LoadingView extends View {
         canvas.drawColor(0xFF121210);
         float w = getWidth(), h = getHeight();
         float unit = 2.4f * dp;                       // one logo unit
+        if (!started) {                               // a moment of plain background with the name
+            drawWords(canvas, w, h, 1f);
+            return;
+        }
         if (clip != null) {
             long since = SystemClock.uptimeMillis() - clipStartMs;
             photo.setAlpha((int) Math.min(255, since * 255 / 250));           // fades in from the background colour
-            canvas.drawBitmap(clip[(int) Math.min(clip.length - 1, since / FRAME_MS)], null, screen, photo);
+            canvas.drawBitmap(clip[(int) Math.min(clip.length - 1, since / Math.min(FRAME_MS, CLIP_MS / clip.length))], null, screen, photo);
             canvas.drawRect(screen, scrim);
-            drawWords(canvas, w, h, 0.72f);
+            drawWords(canvas, w, h, 1f);
             return;
         }
-        if (waiting) return;                          // a few tenths of a second of plain background
         canvas.save();
         canvas.translate(w / 2f - 54 * unit, h * 0.40f - 54 * unit);
         canvas.scale(unit, unit);
@@ -164,12 +179,12 @@ public class LoadingView extends View {
         canvas.drawPath(seams, seam);
         canvas.restore();
 
-        drawWords(canvas, w, h, 0.58f);
+        drawWords(canvas, w, h, 1f);
     }
 
-    private void drawWords(Canvas canvas, float w, float h, float height) {
-        int alpha = (int) (255 * part(0.1f, 0.45f));
-        int markW = (int) (232 * dp), markH = (int) (32.5f * dp), top = (int) (h * height);
+    private void drawWords(Canvas canvas, float w, float h, float opacity) {
+        int alpha = (int) (255 * opacity);
+        int markW = (int) (232 * dp), markH = (int) (32.5f * dp), top = (int) (h * 0.72f);
         wordmark.setBounds((int) (w - markW) / 2, top, (int) (w + markW) / 2, top + markH);
         wordmark.setAlpha(alpha);
         wordmark.draw(canvas);
