@@ -39,6 +39,8 @@ public class ShotAreasTest {
         t.add(court, shots(0, 2, 3, 0));                     // 3 of 3: too few to count
         assertNull(t.best());
         t.add(court, shots(4.5, 2, 5, 3));
+        assertNull(t.best());                                // nothing to beat yet
+        assertEquals(ShotAreas.Area.RIGHT_MID, t.busiest());
         t.add(court, shots(0, 5.5, 7, 2));
         assertEquals(ShotAreas.Area.MIDDLE_MID, t.best());
         assertEquals(ShotAreas.Area.RIGHT_MID, t.mostMisses());

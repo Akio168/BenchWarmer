@@ -52,6 +52,7 @@ public class ShotMapActivity extends AppCompatActivity {
 
     private final List<ShotMapStats.Spot> session = new ArrayList<>();
     private List<SessionRecord> history = new ArrayList<>();        // newest first, only those with shot positions
+    private int sessionsEver, makesEver, shotsEver;                 // every session, with shot positions or not
     private CourtModel court;
     private boolean allTime;
     private int filter = ShotMapView.ALL;
@@ -82,7 +83,8 @@ public class ShotMapActivity extends AppCompatActivity {
         });
         String asked = getIntent().getStringExtra("ui_area");       // screenshots from adb
         if (asked != null) area = ShotAreas.Area.valueOf(asked);
-        allTime = getIntent().hasExtra("ui_all_time");
+        // Nothing to draw for this session but something in the history: start on All time.
+        allTime = getIntent().hasExtra("ui_all_time") || session.isEmpty() && !history.isEmpty();
         filter = getIntent().getIntExtra("ui_filter", ShotMapView.ALL);
         if (savedInstanceState != null) {                            // the phone was turned: keep what was chosen
             allTime = savedInstanceState.getBoolean("allTime");
@@ -123,7 +125,12 @@ public class ShotMapActivity extends AppCompatActivity {
                 for (int i = 0; i < xs.length; i++) session.add(new ShotMapStats.Spot(xs[i], ys[i], made[i]));
             }
         }
-        for (SessionRecord r : HistoryRows.store(this).list()) if (!r.spots.isEmpty()) history.add(r);
+        for (SessionRecord r : HistoryRows.store(this).list()) {
+            sessionsEver++;
+            makesEver += r.makes;
+            shotsEver += r.attempts;
+            if (!r.spots.isEmpty()) history.add(r);
+        }
     }
 
     @Override
@@ -163,19 +170,22 @@ public class ShotMapActivity extends AppCompatActivity {
         Intent in = getIntent();
         int allShots = in.getIntExtra(EXTRA_SHOTS_TOTAL, 0), allMakes = in.getIntExtra(EXTRA_MAKES_TOTAL, -1);
         boolean wholeSession = !allTime && allMakes >= 0 && allShots > 0;
-        int m = wholeSession ? allMakes : makes, n = wholeSession ? allShots : total;
+        // The score counts every shot, as the start screen does; the court can only show the ones with a position.
+        int m = allTime ? makesEver : wholeSession ? allMakes : makes, n = allTime ? shotsEver : wholeSession ? allShots : total;
         text(R.id.mapScore, m + "/" + n);
         text(R.id.mapPercent, n == 0 ? "" : Math.round(100f * m / n) + "%");
         String title = in.getStringExtra(EXTRA_TITLE);
-        text(R.id.mapWhen, allTime ? history.size() + (history.size() == 1 ? " session" : " sessions") : title == null ? "This session" : title);
+        text(R.id.mapWhen, allTime ? sessionsEver + (sessionsEver == 1 ? " session" : " sessions") : title == null ? "This session" : title);
 
-        ShotAreas.Area most = tally.mostMisses(), best = tally.best();
+        ShotAreas.Area most = tally.mostMisses(), best = tally.best(), busiest = tally.busiest();
         String line;
         if (total == 0) line = "No shot positions here";
         else if (filter == ShotMapView.MISSES && most != null) {
-            line = (tally.shots(most) - tally.makes(most)) + " of your " + (total - makes) + " misses: " + lower(most);
+            line = (tally.shots(most) - tally.makes(most)) + " of your " + (total - makes) + " located misses: " + lower(most);
         } else if (best != null) line = "Best area: " + lower(best) + ", " + tally.makes(best) + " of " + tally.shots(best);
-        else line = "Too few located shots to name a best area yet";
+        else if (busiest != null && tally.shots(busiest) >= ShotAreas.MIN_FOR_BEST) {
+            line = "Most shots: " + lower(busiest) + ", " + tally.makes(busiest) + " of " + tally.shots(busiest);
+        } else line = "Too few located shots to compare areas yet";
         text(R.id.mapLine, line);
 
         String note;
@@ -183,7 +193,8 @@ public class ShotMapActivity extends AppCompatActivity {
             note = in.getBooleanExtra(EXTRA_CALIBRATED, false) ? "The court was calibrated, but no shooter was found."
                     : "For a map next time: calibrate the court before you tap Start.";
         } else {
-            note = allTime || allShots == 0 ? total + " located shots" : total + " of " + allShots + " shots have a position";
+            int of = allTime ? shotsEver : allShots;
+            note = of == 0 ? total + " located shots" : total + " of " + of + " shots have a position";
             note += area == null ? ". Tap an area to zoom in; close marks are nudged apart." : ". Tap the court to go back.";
         }
         if (outside > 0) note += " " + outside + (outside == 1 ? " position" : " positions") + " outside the court left out.";

@@ -70,14 +70,26 @@ public final class ShotAreas {
             return n;
         }
 
-        /** The area with the highest percentage among those with at least {@link #MIN_FOR_BEST} shots, or null. */
+        /**
+         * The area with the highest percentage among those with at least {@link #MIN_FOR_BEST} shots. Null unless at least
+         * two areas have that many: the only one would be "best" without having beaten anything.
+         */
         public Area best() {
             Area best = null;
+            int compared = 0;
             for (Area a : Area.values()) {
                 if (shots(a) < MIN_FOR_BEST) continue;
+                compared++;
                 if (best == null || (long) makes(a) * shots(best) > (long) makes(best) * shots(a)) best = a;
             }
-            return best;
+            return compared < 2 ? null : best;
+        }
+
+        /** The area shot from most, or null when there are no shots. */
+        public Area busiest() {
+            Area most = null;
+            for (Area a : Area.values()) if (shots(a) > (most == null ? 0 : shots(most))) most = a;
+            return most;
         }
 
         /** The area with the most misses, or null when nothing was missed. */

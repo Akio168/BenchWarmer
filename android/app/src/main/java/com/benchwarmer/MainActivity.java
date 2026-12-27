@@ -441,6 +441,8 @@ public class MainActivity extends AppCompatActivity {
         if (hasFocus) hideSystemBars();
     }
 
+    private SessionRecord latestRecord;          // this session as last saved; null before its first shot
+
     /** Opens the shot map with the located shots of this session. */
     private void showShotMap() {
         Intent i = new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_COURT, courtType.name())
@@ -449,6 +451,10 @@ public class MainActivity extends AppCompatActivity {
         VisionPipeline.SpotArrays spots = pipeline.shotSpots();
         i.putExtra(ShotMapActivity.EXTRA_XS, spots.xs).putExtra(ShotMapActivity.EXTRA_YS, spots.ys)
                 .putExtra(ShotMapActivity.EXTRA_MADE, spots.made).putExtra(ShotMapActivity.EXTRA_SHOTS_TOTAL, spots.shotsTotal);
+        if (latestRecord != null) {
+            i.putExtra(ShotMapActivity.EXTRA_STARTED, latestRecord.startedAtMillis)
+                    .putExtra(ShotMapActivity.EXTRA_MAKES_TOTAL, latestRecord.makes);
+        }
         startActivity(i);
     }
 
@@ -756,7 +762,9 @@ public class MainActivity extends AppCompatActivity {
                 boolean warm = !thermal.equals("OK") && !thermal.equals("n/a");
                 statusText.setVisibility(showStats || showDetails || warm ? View.VISIBLE : View.GONE);
                 if (result.sessionRunning && !uiDemo) ((ScoreView) findViewById(R.id.scoreView)).show(result.shots);
+                if (result.historyUpdate != null) latestRecord = result.historyUpdate;
                 if (sessionRunning != result.sessionRunning) {
+                    if (result.sessionRunning) latestRecord = null;          // a new session: nothing saved of it yet
                     sessionRunning = result.sessionRunning;
                     showSessionButtons();
                 }

@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import com.benchwarmer.R;
 import com.benchwarmer.shots.CourtModel;
@@ -49,6 +50,7 @@ public class ShotMapView extends View {
     private ShotAreas.Area selected;
     private int filter = ALL;
     private OnArea listener;
+    private float downX, downY;
     private float reveal = 1f;                                   // part of the shots drawn so far (the drop-in)
 
     private double[][] drawn;                                    // where each mark goes; null = work it out again
@@ -290,8 +292,14 @@ public class ShotMapView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (listener == null) return super.onTouchEvent(e);      // a small card: the card takes the tap
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) return true;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            downX = e.getX();
+            downY = e.getY();
+            return true;
+        }
         if (e.getActionMasked() != MotionEvent.ACTION_UP) return super.onTouchEvent(e);
+        // a finger that travelled was a swipe, not a tap
+        if (Math.hypot(e.getX() - downX, e.getY() - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) return true;
         performClick();
         ShotAreas.Area tapped = null;
         if (selected == null) {                                  // zoomed in, any tap goes back to the whole court

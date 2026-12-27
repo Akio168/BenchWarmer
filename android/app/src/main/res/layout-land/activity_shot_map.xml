@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shot map held sideways (opened from the shooting screen): the court on the left, the numbers on the right. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+            <com.benchwarmer.ui.ShotMapView
+                android:id="@+id/shotMapView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <Button
+                android:id="@+id/mapWhole"
+                style="@style/ChoiceAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:text="Whole court"
+                android:visibility="gone" />
+        </FrameLayout>
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/mapClose"
+                android:layout_width="44dp"
+                android:layout_height="56dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:gravity="center_vertical"
+                android:text="‹"
+                android:textColor="@color/text_primary"
+                android:textSize="30sp" />
+
+            <TextView
+                style="@style/CardTitle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="Shot map" />
+
+            <TextView
+                android:id="@+id/mapWhen"
+                style="@style/CardNote" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="true">
+
+            <TextView
+                android:id="@+id/mapScore"
+                style="@style/BigNumber" />
+
+            <TextView
+                android:id="@+id/mapPercent"
+                style="@style/CardTitle"
+                android:layout_marginStart="10dp"
+                android:textColor="@color/action" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/mapLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/mapScope"
+            style="@style/Segments"
+            android:layout_marginTop="6dp">
+
+            <Button
+                android:id="@+id/scopeSession"
+                style="@style/Segment"
+                android:text="This session" />
+
+            <Button
+                android:id="@+id/scopeAll"
+                style="@style/Segment"
+                android:text="All time" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <TextView
+            android:id="@+id/mapNote"
+            style="@style/CardNote"
+            android:layout_marginTop="4dp" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/mapFilter"
+            style="@style/Segments">
+
+            <Button
+                android:id="@+id/filterAll"
+                style="@style/Segment" />
+
+            <Button
+                android:id="@+id/filterMakes"
+                style="@style/Segment" />
+
+            <Button
+                android:id="@+id/filterMisses"
+                style="@style/Segment" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <LinearLayout
+            android:id="@+id/areaCard"
+            style="@style/HubCard"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/areaName"
+                style="@style/CardTitle"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="true">
+
+                <TextView
+                    android:id="@+id/areaScore"
+                    style="@style/BigNumber"
+                    android:textSize="36sp" />
+
+                <TextView
+                    android:id="@+id/areaPercent"
+                    style="@style/CardTitle"
+                    android:layout_marginStart="10dp"
+                    android:textColor="@color/action" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/areaCompare"
+                style="@style/CardNote" />
+
+            <TextView
+                style="@style/CardNote"
+                android:layout_marginTop="12dp"
+                android:text="Session by session (day of month)" />
+
+            <com.benchwarmer.ui.AreaHistoryView
+                android:id="@+id/areaHistory"
+                android:layout_width="match_parent"
+                android:layout_height="112dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/byArea"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/byAreaTitle"
+                style="@style/CardTitle"
+                android:textSize="15sp" />
+
+            <com.benchwarmer.ui.AreaBarsView
+                android:id="@+id/areaBars"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
+</LinearLayout>
