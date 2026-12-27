@@ -3,7 +3,7 @@ package com.benchwarmer.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** The best dribble results on this phone: the Star game score and the most dribbles in a 30 s and a 60 s round. */
+/** The best results on this phone: the Star game score, the most dribbles in a 30 s and a 60 s round, and the 3-point contest. */
 public final class GameScoreStore {
 
     private static final String PREFS = "benchwarmer_dribble";
@@ -21,6 +21,15 @@ public final class GameScoreStore {
 
     public int bestTimed(int seconds) {
         return prefs.getInt("best_timed_" + seconds, 0);
+    }
+
+    /** Best 3-point contest score (0 = none yet). */
+    public int bestContest() {
+        return prefs.getInt("best_contest", 0);
+    }
+
+    public void submitContest(int points) {
+        if (points > bestContest()) prefs.edit().putInt("best_contest", points).apply();
     }
 
     /** @return true when {@code count} dribbles is a new best for a round of this length (and it was saved) */

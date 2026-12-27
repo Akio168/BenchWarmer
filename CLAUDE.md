@@ -450,6 +450,10 @@ Don't start a phase until the previous one runs on the real phone.
 
 **2026-12-27 — loading screen uses a hand-picked clip** - developer chose the shot in `loading_mock.gif` (session 20261226_154237, 15 pictures). Packed as `android/app/src/main/assets/loading/NN.jpg`, **git-ignored** (public repo; a built APK does contain these pictures of the developer - remove the folder before sharing an APK). `ShotClips.bundledClip` wins over the automatic pick, which stays as the fallback. Seen on the phone.
 
+**2026-12-27 — 3-point contest built (not shot on court)** - home button; 5 balls from 5 spots (left corner to right corner), last ball of spots 1-4 and all of spot 5 worth 2, max 34, no clock (developer). Spot comes from the shot count (`shots/ContestRound`, tested), no calibration; voice says ball number and next spot; ends itself after ball 25; result sheet (`ui/ContestSheet`) lets balls be flipped / added / removed because a missed detection shifts the spots; best score on the phone. Extras `--ez contest true`, `--ez ui_contest_results true`. Seen on the phone by screenshot: home button, ready screen, result sheet; no round shot. Shots also count as a normal session in History (sheet corrections do not change that entry).
+
+**Approved next: shot tracer replay** (developer liked the PC mock: glowing arc from the recorded ball positions, BUCKET on a make; later highlight reel). Not started.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

@@ -327,6 +327,8 @@ public class LaunchActivity extends AppCompatActivity {
             return true;
         });
         findViewById(R.id.openShots).setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
+        findViewById(R.id.openContest).setOnClickListener(v ->
+                startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_CONTEST, true)));
         findViewById(R.id.openDribble).setOnClickListener(v -> startActivity(new Intent(this, DribbleActivity.class)));
         findViewById(R.id.historyAll).setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         findViewById(R.id.featuredCard).setOnClickListener(v -> {

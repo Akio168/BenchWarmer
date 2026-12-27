@@ -40,6 +40,8 @@ import com.benchwarmer.camera.FrameConverter;
 import com.benchwarmer.camera.MotionMonitor;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.shots.CallText;
+import com.benchwarmer.shots.ContestRound;
+import com.benchwarmer.ui.ContestSheet;
 import com.benchwarmer.ui.HistoryRows;
 import com.benchwarmer.ui.SpeechCaller;
 import com.benchwarmer.ml.VisionPipeline;
@@ -67,6 +69,8 @@ import java.util.function.IntConsumer;
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "MainActivity";
+    /** Intent extra: this screen runs a 3-point contest instead of a free shooting session. */
+    public static final String EXTRA_CONTEST = "contest";
 
     private PreviewView previewView;
     private OverlayView overlayView;
@@ -108,6 +112,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String NO_VOICE = "No English voice found. Check the phone's Text-to-speech settings.";
     private SpeechCaller speech;
     private final CallText callText = new CallText();
+    private boolean contestMode;                 // opened as a 3-point contest
+    private ContestRound contest;                // the round being shot, or null (UI thread only)
     private boolean spokenResults;
     private int countdownSeconds, secondsLeft;                    // secondsLeft > 0: the countdown is running
     private final Runnable countdownTick = this::tickCountdown;
@@ -197,6 +203,7 @@ public class MainActivity extends AppCompatActivity {
         // The pipeline object is cheap to create; the models load lazily on the first frame.
         pipeline = new VisionPipeline(this);
         uiDemo = getIntent() != null && getIntent().hasExtra("ui_demo");
+        contestMode = getIntent() != null && getIntent().hasExtra(EXTRA_CONTEST);
         if (getIntent() != null && getIntent().hasExtra("ui_demo_map")) {        // for looking at the shot map design
             startActivity(new Intent(this, ShotMapActivity.class).putExtra(ShotMapActivity.EXTRA_DEMO, true));
         }
@@ -291,7 +298,9 @@ public class MainActivity extends AppCompatActivity {
     /** Says the new score, if it changed in this frame, or the result of the session that just ended. */
     private void announce(VisionPipeline.FrameResult result) {
         String sentence = null;
-        if (result.sessionEnded && result.historyUpdate != null) {
+        if (contestMode) {                       // the contest has its own calls: ball number and next spot
+            if (result.sessionRunning && contest != null) sentence = contest.update(result.shots.attempts, result.shots.makes);
+        } else if (result.sessionEnded && result.historyUpdate != null) {
             sentence = CallText.sessionOver(result.historyUpdate.makes, result.historyUpdate.attempts);
             callText.reset();
         } else if (result.sessionRunning) {
@@ -300,6 +309,20 @@ public class MainActivity extends AppCompatActivity {
             callText.reset();
         }
         if (sentence != null && spokenResults) speech.say(sentence);
+    }
+
+    /** Keeps the spot and points on screen; ends the session after the 25th ball and shows the result sheet. */
+    private void followContest(VisionPipeline.FrameResult result) {
+        if (contest == null) return;
+        if (result.sessionEnded) {
+            ContestRound finished = contest;
+            contest = null;
+            showNoticeText();
+            if (!isFinishing() && !isDestroyed()) ContestSheet.show(this, finished, this::showNoticeText);
+            return;
+        }
+        if (contest.full()) pipeline.requestEnd();
+        showNoticeText();
     }
 
     /** Shown after End. The session is already saved (if it had at least one shot). */
@@ -381,6 +404,11 @@ public class MainActivity extends AppCompatActivity {
     private void showNoticeText() {
         TextView v = findViewById(R.id.noticeText);
         String idle = sessionRunning || capturing ? "" : secondsLeft > 0 ? "Walk to your spot" : START_HINT;
+        if (contestMode && !capturing) {
+            if (contest != null) idle = contest.status();
+            else if (secondsLeft > 0) idle = "Walk to the left corner";
+            else if (!sessionRunning) idle = "3-point contest\nAim at the hoop, then tap Start";
+        }
         String text = notice != null ? notice : idle;
         v.setText(text);
         v.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);       // no empty dark box on the picture
@@ -655,6 +683,11 @@ public class MainActivity extends AppCompatActivity {
         if (intent != null && intent.hasExtra("autostart")) pipeline.requestStart();             // scripted runs: no tap needed
         if (intent != null && intent.hasExtra("ui_settings")) previewView.post(this::showSettings);   // to look at the sheet
         if (intent != null && intent.hasExtra("ui_capture")) previewView.post(this::enterCaptureMode);
+        if (intent != null && intent.hasExtra("ui_contest_results")) {            // made-up round, to look at the result sheet
+            ContestRound demo = new ContestRound();
+            for (int i = 1, made = 0; i <= 23; i++) demo.update(i, i % 3 == 0 ? made : ++made);
+            previewView.post(() -> ContestSheet.show(this, demo, () -> { }));
+        }
         if (intent != null && intent.hasExtra("roi")) pipeline.setForceRoi(true);                 // crop pass every frame (benchmark)
         if (intent != null && intent.hasExtra("persons")) pipeline.setForcePersons(true);      // run the person detector (benchmark)
         if (intent != null && (intent.hasExtra("detector") || intent.hasExtra("pose"))) {
@@ -722,8 +755,13 @@ public class MainActivity extends AppCompatActivity {
                     sessionRunning = result.sessionRunning;
                     showSessionButtons();
                 }
+                if (contestMode && result.sessionRunning && contest == null) contest = new ContestRound();
                 announce(result);
-                if (result.sessionEnded && result.historyUpdate != null) showSessionSummary(result.historyUpdate);
+                if (contestMode) {
+                    followContest(result);
+                } else if (result.sessionEnded && result.historyUpdate != null) {
+                    showSessionSummary(result.historyUpdate);
+                }
                 if (result.snapshotPath != null && waitingForSnapshot) {
                     waitingForSnapshot = false;
                     calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)

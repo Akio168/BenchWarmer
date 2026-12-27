@@ -446,6 +446,15 @@
         </LinearLayout>
     </ScrollView>
 
+    <Button
+        android:id="@+id/openContest"
+        style="@style/TonalAction"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:text="3-point contest" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
