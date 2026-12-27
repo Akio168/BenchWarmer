@@ -1,0 +1,49 @@
+{
+ "source": "Free Throw Open Data by lblommesteyn, CC BY 4.0, https://github.com/lblommesteyn/freethrow-open-data",
+ "note": "5th to 95th percentile of per-shooter medians, side view; typical, not 'correct'",
+ "shooters": 58,
+ "ranges": {
+  "knee_bend_deg": {
+   "low": 28.53,
+   "middle": 51.9,
+   "high": 73.08,
+   "use": true
+  },
+  "elbow_set_deg": {
+   "low": 33.07,
+   "middle": 83.54,
+   "high": 129.56,
+   "use": false
+  },
+  "elbow_release_deg": {
+   "low": 122.68,
+   "middle": 148.51,
+   "high": 165.51,
+   "use": true
+  },
+  "release_height_torsos": {
+   "low": 0.69,
+   "middle": 0.88,
+   "high": 1.0,
+   "use": true
+  },
+  "trunk_lean_deg": {
+   "low": -11.37,
+   "middle": -3.26,
+   "high": 5.44,
+   "use": true
+  },
+  "dip_to_release_s": {
+   "low": 0.36,
+   "middle": 0.66,
+   "high": 1.37,
+   "use": false
+  },
+  "follow_through_s": {
+   "low": 0.34,
+   "middle": 0.89,
+   "high": 1.37,
+   "use": false
+  }
+ }
+}
