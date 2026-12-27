@@ -2,6 +2,7 @@ package com.benchwarmer.ui;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -83,10 +84,9 @@ public final class ContestSheet {
         circle.setColor(!taken ? 0 : color(round.made(index) ? R.color.make : R.color.miss));
         circle.setStroke(px(ContestRound.moneyBall(index) ? 3 : 1), color(ContestRound.moneyBall(index) ? R.color.action : R.color.text_muted));
         TextView v = new TextView(context);
-        v.setBackground(circle);
+        v.setBackground(new InsetDrawable(circle, px(6), px(4), px(6), px(4)));    // the touch area is bigger than the ball
         v.setContentDescription("Shot " + (index + 1) + (!taken ? " not taken" : round.made(index) ? " make" : " miss"));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(px(26), px(26));
-        size.setMargins(px(6), 0, px(6), 0);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(px(38), px(ROW_DP));
         v.setLayoutParams(size);
         v.setOnClickListener(x -> {
             if (index < round.count()) round.flip(index);

@@ -446,19 +446,11 @@
         </LinearLayout>
     </ScrollView>
 
-    <Button
-        android:id="@+id/openContest"
-        style="@style/TonalAction"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:text="3-point contest" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
+        android:baselineAligned="false"
         android:paddingStart="14dp"
         android:paddingTop="6dp"
         android:paddingEnd="14dp"
@@ -470,10 +462,22 @@
             android:layout_width="0dp"
             android:layout_height="64dp"
             android:layout_weight="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="Shoot"
             app:icon="@drawable/ic_mode_shots"
             app:iconGravity="textStart"
             app:iconTint="@color/on_action" />
+
+        <Button
+            android:id="@+id/openContest"
+            style="@style/TonalAction"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="3-Point" />
 
         <Button
             android:id="@+id/openDribble"
@@ -481,6 +485,8 @@
             android:layout_width="0dp"
             android:layout_height="64dp"
             android:layout_weight="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:text="Dribble"
             app:icon="@drawable/ic_mode_dribble"
             app:iconGravity="textStart"

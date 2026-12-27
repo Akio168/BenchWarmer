@@ -407,7 +407,10 @@ public class MainActivity extends AppCompatActivity {
         if (contestMode && !capturing) {
             if (contest != null) idle = contest.status();
             else if (secondsLeft > 0) idle = "Walk to the left corner";
-            else if (!sessionRunning) idle = "3-point contest\nAim at the hoop, then tap Start";
+            else if (!sessionRunning) {
+                // the spoken ball number is the only way to notice a missed shot from the 3-point line
+                idle = "3-point contest\nAim at the hoop, then tap Start" + (spokenResults ? "" : "\nTurn on Spoken results to hear the ball number");
+            }
         }
         String text = notice != null ? notice : idle;
         v.setText(text);
