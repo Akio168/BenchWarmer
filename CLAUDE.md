@@ -448,6 +448,8 @@ Don't start a phase until the previous one runs on the real phone.
 
 **2026-12-27 — free-throw form coach (approved plan, everything free, open source)** - camera close and side-on; MediaPipe after each shot; typical ranges from open NBA pose data (`ml/scripts/form/reference_ranges.py` -> `ml/configs/form_reference.json`; data in `../benchwarmer-data`, not committed; MLSE data only if this is not enough). Warn on ONE thing at most, only clearly outside; compare with the player's own good shots. Waiting for the developer's test video (about 15 free throws, 5 with one known fault each). Later, inside the coach: "closest NBA shooter" card as a fun feature (only players with >= 5 shots: 20 of 82), stating no connection with the players.
 
+**2026-12-27 — loading screen uses a hand-picked clip** - developer chose the shot in `loading_mock.gif` (session 20261226_154237, 15 pictures). Packed as `android/app/src/main/assets/loading/NN.jpg`, **git-ignored** (public repo; a built APK does contain these pictures of the developer - remove the folder before sharing an APK). `ShotClips.bundledClip` wins over the automatic pick, which stays as the fallback. Seen on the phone.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

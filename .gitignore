@@ -32,5 +32,8 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
+# Pictures of the developer for the loading screen (this repository is public)
+android/app/src/main/assets/loading/
+
 # Third-party test videos (no licence – private testing only, never commit)
 test_videos/

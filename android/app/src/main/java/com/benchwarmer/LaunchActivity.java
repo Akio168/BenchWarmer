@@ -344,6 +344,11 @@ public class LaunchActivity extends AppCompatActivity {
             Context app = getApplicationContext();
             float aspect = getResources().getDisplayMetrics().widthPixels / (float) getResources().getDisplayMetrics().heightPixels;
             new Thread(() -> {                                         // reading pictures must not block the screen
+                Bitmap[] packed = ShotClips.bundledClip(app);
+                if (packed != null) {                                      // a hand-picked clip wins
+                    loading.post(() -> loading.setClip(packed));
+                    return;
+                }
                 Bitmap[] ready = ShotClips.loadingClip(app);
                 if (ready != null) loading.post(() -> loading.setClip(ready));
                 Bitmap[] fresh = ShotClips.prepareLoadingClip(app, aspect);          // for next time, after a new session

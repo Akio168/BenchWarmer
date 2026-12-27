@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -23,6 +24,31 @@ import java.util.Locale;
 public final class ShotClips {
 
     private ShotClips() { }
+
+    /**
+     * A clip chosen by hand and packed into this build ({@code assets/loading/00.jpg}, ...; git-ignored, so a fresh clone has
+     * none). When there is one, it is shown instead of the automatically picked shot.
+     *
+     * @return the pictures in order, or null when the app was built without them
+     */
+    public static Bitmap[] bundledClip(Context context) {
+        try {
+            String[] names = context.getAssets().list("loading");
+            if (names == null || names.length == 0) return null;
+            Arrays.sort(names);
+            Bitmap[] out = new Bitmap[names.length];
+            for (int i = 0; i < names.length; i++) {
+                try (InputStream in = context.getAssets().open("loading/" + names[i])) {
+                    out[i] = BitmapFactory.decodeStream(in);
+                }
+                if (out[i] == null) return null;
+            }
+            return out;
+        } catch (IOException e) {
+            Log.w("Bench", "Could not read the packed loading clip", e);
+            return null;
+        }
+    }
 
     /**
      * An upright, softly blurred strip of the newest recorded shot, for the loading screen.
