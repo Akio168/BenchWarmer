@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.transition.TransitionManager;
@@ -30,6 +31,12 @@ import com.benchwarmer.data.HomeStats;
 import com.benchwarmer.data.PlayerProfile;
 import com.benchwarmer.data.PlayerStore;
 import com.benchwarmer.data.WeeklyGoal;
+import com.benchwarmer.data.GameScoreStore;
+import com.benchwarmer.ui.CoachTab;
+import com.benchwarmer.ui.DribbleTab;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.benchwarmer.ui.JerseyView;
 import com.benchwarmer.ui.LoadingView;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -53,8 +60,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The start screen: choose the shot tracker or the dribble trainer (each opens its own full screen; Back returns here), and see
- * the shooting history: one session in detail, the accuracy trend and the totals.
+ * The start screen, in four tabs: Home (player, weekly goals, totals, trend), Shoot (free shooting or the 3-point contest, with
+ * the sessions), Dribble and Coach. The camera screens open full screen from here and Back returns to the same tab.
  */
 public class LaunchActivity extends AppCompatActivity {
 
@@ -90,6 +97,17 @@ public class LaunchActivity extends AppCompatActivity {
     }
 
     private static final int SESSIONS_IN_CHART = 10;
+    private static final String PREFS = "benchwarmer";                  // shared with the camera screens
+    private static final String PREF_LAST = "last_activity";            // "free", "contest" or "dribble"
+    private static final String STATE_TAB = "tab";
+    private static final int[] TAB_IDS = {R.id.tab_home, R.id.tab_shoot, R.id.tab_dribble, R.id.tab_coach};
+    private static final int[] PAGE_IDS = {R.id.tabHome, R.id.tabShoot, R.id.tabDribble, R.id.tabCoach};
+    private static final int[] SCROLL_IDS = {R.id.homeScroll, R.id.shootScroll, R.id.dribbleScroll, R.id.coachScroll};
+
+    private SharedPreferences prefs;
+    private BottomNavigationView tabs;
+    private DribbleTab dribbleTab;
+    private OnBackPressedCallback backToHome;
 
     private HomeStats stats;                    // what the screen shows now (rebuilt every time it comes back)
     private SessionRecord featured;             // the session in the big card, or null before the first one
@@ -110,6 +128,9 @@ public class LaunchActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.greeting)).setText((hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"));
 
         showPlayer();
+        dribbleTab.refresh();
+        showShootChoices();
+        showContinue();
         boolean any = stats.sessions > 0;
         findViewById(R.id.historyBlock).setVisibility(any ? View.VISIBLE : View.GONE);
         findViewById(R.id.recentBlock).setVisibility(any ? View.VISIBLE : View.GONE);
@@ -131,7 +152,7 @@ public class LaunchActivity extends AppCompatActivity {
         } else {
             featured = null;
             ((ShotMapView) findViewById(R.id.featuredMap)).setData(new CourtModel(CourtModel.Type.FIBA), new ArrayList<>());
-            ((TextView) findViewById(R.id.featuredHint)).setText("No sessions yet. Tap Shoot, then Start: your shots land here.");
+            ((TextView) findViewById(R.id.featuredHint)).setText("No sessions yet. Tap Start free shooting: your shots land here.");
         }
     }
 
@@ -250,7 +271,7 @@ public class LaunchActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
         ((TextView) findViewById(R.id.featuredScore)).setText(r.makes + "/" + r.attempts);
         ((TextView) findViewById(R.id.featuredDetail)).setText(CameraPosition.fromTag(r.camera).label() + " · "
-                + HistoryRows.length(r));
+                + HistoryRows.length(r) + change(r));
         ((RingView) findViewById(R.id.featuredRing)).setPercent(r.percent());
         ShotMapView map = findViewById(R.id.featuredMap);
         map.setData(new CourtModel(CourtModel.Type.fromName(r.court)), HistoryRows.spots(r));
@@ -297,6 +318,145 @@ public class LaunchActivity extends AppCompatActivity {
         return out;
     }
 
+    private void setUpTabs(Bundle savedInstanceState) {
+        tabs = findViewById(R.id.tabs);
+        backToHome = new OnBackPressedCallback(false) {               // Back from another tab goes to Home, not out of the app
+            @Override
+            public void handleOnBackPressed() {
+                tabs.setSelectedItemId(R.id.tab_home);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backToHome);
+        tabs.setOnItemSelectedListener(item -> {
+            showTab(item.getItemId());
+            return true;
+        });
+        MaterialButtonToggleGroup shootMode = findViewById(R.id.shootMode);
+        shootMode.check("contest".equals(prefs.getString(PREF_LAST, "free")) ? R.id.modeShootContest : R.id.modeShootFree);
+        shootMode.addOnButtonCheckedListener((g, id, on) -> {
+            if (on) showShootChoices();
+        });
+        findViewById(R.id.startShoot).setOnClickListener(v -> startShooting(shootingContest()));
+        findViewById(R.id.shootCamera).setOnClickListener(v -> chooseCamera());
+        dribbleTab = new DribbleTab(this, () -> prefs.edit().putString(PREF_LAST, "dribble").apply());
+        CoachTab.bind(this);
+        for (int id : new int[]{R.id.settingsHome, R.id.settingsShoot, R.id.settingsDribble, R.id.settingsCoach}) {
+            findViewById(id).setOnClickListener(v -> showSettings());
+        }
+        findViewById(R.id.continueButton).setOnClickListener(v -> {
+            String last = prefs.getString(PREF_LAST, "free");
+            if ("dribble".equals(last)) tabs.setSelectedItemId(R.id.tab_dribble);
+            else startShooting("contest".equals(last));
+        });
+        String asked = getIntent().getStringExtra("ui_tab");             // screenshots: shoot, dribble or coach
+        int first = savedInstanceState != null ? savedInstanceState.getInt(STATE_TAB, R.id.tab_home)
+                : "shoot".equals(asked) ? R.id.tab_shoot : "dribble".equals(asked) ? R.id.tab_dribble
+                : "coach".equals(asked) ? R.id.tab_coach : R.id.tab_home;
+        tabs.setSelectedItemId(first);
+        showTab(first);
+        if (getIntent().hasExtra("ui_contest_tab")) shootMode.check(R.id.modeShootContest);     // screenshots
+        if (getIntent().hasExtra("ui_hub_settings")) tabs.post(this::showSettings);
+    }
+
+    private static int tabIndex(int tabId) {
+        for (int i = 0; i < TAB_IDS.length; i++) if (TAB_IDS[i] == tabId) return i;
+        return 0;
+    }
+
+    private void showTab(int tabId) {
+        int shown = tabIndex(tabId);
+        for (int i = 0; i < PAGE_IDS.length; i++) findViewById(PAGE_IDS[i]).setVisibility(i == shown ? View.VISIBLE : View.GONE);
+        backToHome.setEnabled(shown != 0);
+    }
+
+    /** A theme change rebuilds the screen: keep the tab. */
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(STATE_TAB, tabs.getSelectedItemId());
+    }
+
+    private boolean shootingContest() {
+        return ((MaterialButtonToggleGroup) findViewById(R.id.shootMode)).getCheckedButtonId() == R.id.modeShootContest;
+    }
+
+    private void startShooting(boolean contest) {
+        prefs.edit().putString(PREF_LAST, contest ? "contest" : "free").apply();
+        Intent i = new Intent(this, MainActivity.class);
+        if (contest) i.putExtra(MainActivity.EXTRA_CONTEST, true);
+        startActivity(i);
+    }
+
+    /** Free shooting shows your sessions; the contest shows its best score and rules. */
+    private void showShootChoices() {
+        boolean contest = shootingContest();
+        findViewById(R.id.contestCard).setVisibility(contest ? View.VISIBLE : View.GONE);
+        findViewById(R.id.shootHistory).setVisibility(contest ? View.GONE : View.VISIBLE);
+        int best = new GameScoreStore(this).bestContest();
+        ((TextView) findViewById(R.id.contestCardBig)).setText(best == 0 ? "-- / 34" : best + " / 34");
+        ((TextView) findViewById(R.id.contestCardSmall)).setText((best == 0 ? "No full round yet." : "Your best round.")
+                + "\n5 balls from 5 spots, left corner to right corner. The last ball of spots 1 to 4 and every ball at spot 5 are worth 2.");
+        ((Button) findViewById(R.id.startShoot)).setText(contest ? "Start 3-point contest" : "Start free shooting");
+        ((TextView) findViewById(R.id.shootCamera))
+                .setText("Camera: " + CameraPosition.fromTag(prefs.getString("camera_position", null)).label() + "  \u00B7  change");
+    }
+
+    private void chooseCamera() {
+        CameraPosition[] all = CameraPosition.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = all[i].label();
+        int now = CameraPosition.fromTag(prefs.getString("camera_position", null)).ordinal();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Where will the phone stand?")
+                .setSingleChoiceItems(names, now, (d, which) -> {
+                    if (which != now) {                                  // a court calibration only fits the place it was made in
+                        prefs.edit().putString("camera_position", all[which].tag()).remove("court_calibration").apply();
+                    }
+                    d.dismiss();
+                    showShootChoices();
+                })
+                .show();
+    }
+
+    private void showContinue() {
+        String last = prefs.getString(PREF_LAST, "free");
+        ((Button) findViewById(R.id.continueButton)).setText("dribble".equals(last) ? "Continue: dribbling"
+                : "contest".equals(last) ? "Continue: 3-point contest" : "Continue: free shooting");
+    }
+
+    /** "  ·  +4% on the one before", or nothing for the first session. */
+    private String change(SessionRecord r) {
+        int i = sessions.indexOf(r);                                     // newest first: the one before is the next in the list
+        if (i < 0 || i + 1 >= sessions.size() || r.attempts == 0 || sessions.get(i + 1).attempts == 0) return "";
+        long diff = Math.round(r.percent() - sessions.get(i + 1).percent());
+        return "  \u00B7  " + (diff >= 0 ? "+" : "") + diff + "% on the one before";
+    }
+
+    private void showSettings() {
+        BottomSheetDialog sheet = new BottomSheetDialog(this);
+        sheet.setContentView(R.layout.dialog_hub_settings);
+        MaterialSwitch speech = sheet.findViewById(R.id.hubSpeech);
+        speech.setChecked(prefs.getBoolean("spoken_results", true));
+        speech.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean("spoken_results", on).apply());
+        MaterialButtonToggleGroup countdown = sheet.findViewById(R.id.hubCountdown);
+        int[] ids = {R.id.hub10, R.id.hub5, R.id.hub0}, seconds = {10, 5, 0};
+        for (int i = 0; i < ids.length; i++) if (prefs.getInt("start_countdown_s", 10) == seconds[i]) countdown.check(ids[i]);
+        countdown.addOnButtonCheckedListener((g, id, on) -> {
+            for (int i = 0; on && i < ids.length; i++) if (ids[i] == id) prefs.edit().putInt("start_countdown_s", seconds[i]).apply();
+        });
+        sheet.findViewById(R.id.hubPlayer).setOnClickListener(v -> {
+            sheet.dismiss();
+            editPlayer();
+        });
+        sheet.findViewById(R.id.hubHistory).setOnClickListener(v -> {
+            sheet.dismiss();
+            startActivity(new Intent(this, HistoryActivity.class));
+        });
+        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.show();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         String uiNight = getIntent().getStringExtra("ui_night");          // screenshots only; the saved choice is not touched
@@ -307,7 +467,7 @@ public class LaunchActivity extends AppCompatActivity {
         Appearance.matchSystemBars(this);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.launchRoot), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            v.setPadding(bars.left, bars.top, bars.right, 0);        // the bottom bar keeps clear of the system bar itself
             return insets;
         });
         // An Intent is Android's message for "open this screen".
@@ -326,10 +486,8 @@ public class LaunchActivity extends AppCompatActivity {
             Appearance.choose(this, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
             return true;
         });
-        findViewById(R.id.openShots).setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class)));
-        findViewById(R.id.openContest).setOnClickListener(v ->
-                startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_CONTEST, true)));
-        findViewById(R.id.openDribble).setOnClickListener(v -> startActivity(new Intent(this, DribbleActivity.class)));
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        setUpTabs(savedInstanceState);
         findViewById(R.id.historyAll).setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         findViewById(R.id.featuredCard).setOnClickListener(v -> {
             if (featured != null) HistoryActivity.openMap(this, featured);
@@ -360,7 +518,7 @@ public class LaunchActivity extends AppCompatActivity {
         if (getIntent().hasExtra("ui_player")) editPlayer();                          // screenshots
         else if (!screenshot && !new PlayerStore(this).wasAsked()) editPlayer();      // offered once, on the first start
         if (getIntent().hasExtra("ui_scroll_end")) {                       // for screenshots: show the bottom of the page
-            ScrollView scroll = findViewById(R.id.homeScroll);
+            ScrollView scroll = findViewById(SCROLL_IDS[tabIndex(tabs.getSelectedItemId())]);
             scroll.postDelayed(() -> scroll.fullScroll(View.FOCUS_DOWN), 1500);
         }
     }

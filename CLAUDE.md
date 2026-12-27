@@ -454,6 +454,8 @@ Don't start a phase until the previous one runs on the real phone.
 
 **Approved next: shot tracer replay** (developer liked the PC mock: glowing arc from the recorded ball positions, BUCKET on a make; later highlight reel). Not started.
 
+**2026-12-27 — start screen is four tabs (developer approved the mock)** - Home / Shoot / Dribble / Coach (`BottomNavigationView`, max 5), gear = app settings sheet. Shoot: Free | 3-Point, camera spot; Dribble: Timed/Free/Stars, best, last rounds (`data/DribbleHistory`, new), daily drill (`data/Drill`); Coach: EXAMPLE card only (LeBron, his values from 3 free throws in the data, usual ranges; not analysing anything). Photo `assets/coach/lebron.jpg` = Keith Allison, CC BY-SA 2.0 (Wikimedia Commons, cropped), **git-ignored**, remove before sharing an APK. Extras `--es ui_tab shoot|dribble|coach`, `--ez ui_contest_tab true`, `--ez ui_hub_settings true`. Seen on the phone by screenshot (all tabs, settings, light Coach); taps not tested by Claude.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

@@ -43,6 +43,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 public class DribbleActivity extends AppCompatActivity {
 
     private static final String TAG = "DribbleActivity";
+    public static final String EXTRA_MODE = "mode", EXTRA_SECONDS = "seconds";
 
     private PreviewView previewView;
     private DribbleOverlayView overlayView;
@@ -153,6 +154,11 @@ public class DribbleActivity extends AppCompatActivity {
         });
         if ("portrait".equals(getIntent().getStringExtra("ui_orientation"))) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         if ("game".equals(getIntent().getStringExtra("ui_mode"))) modeGroup.check(R.id.modeGame);
+        // The Dribble tab opens this screen with the mode (and length) already chosen.
+        String mode = getIntent().getStringExtra(EXTRA_MODE);
+        if (getIntent().getIntExtra(EXTRA_SECONDS, 30) == 60) durationGroup.check(R.id.duration60);
+        if (DribbleMode.FREE.name().equals(mode)) modeGroup.check(R.id.modeFree);
+        else if (DribbleMode.GAME.name().equals(mode)) modeGroup.check(R.id.modeGame);
         // For screenshots from adb (taps are blocked on the test phone): --ez ui_start true presses Start after a few seconds.
         if (getIntent().getBooleanExtra("ui_start", false)) startButton.postDelayed(() -> startButton.performClick(), 6000);
         // The game plays inside the part of the picture the preview shows: tell the pipeline the preview size.
@@ -274,11 +280,17 @@ public class DribbleActivity extends AppCompatActivity {
                     scoreSubmitted = true;
                     overlayView.setNewBest(scoreStore.submit(result.game.score));
                     overlayView.setBestScore(scoreStore.best());
+                    scoreStore.addRound(DribbleMode.GAME.name(), 0, result.game.score);
+                }
+                if (result.mode == DribbleMode.FREE && result.state == DribbleRound.State.DONE && !scoreSubmitted) {
+                    scoreSubmitted = true;
+                    if (result.count > 0) scoreStore.addRound(DribbleMode.FREE.name(), 0, result.count);
                 }
                 if (result.mode == DribbleMode.TIMED && result.state == DribbleRound.State.DONE && !scoreSubmitted) {
                     scoreSubmitted = true;
                     overlayView.setNewBest(scoreStore.submitTimed(roundSeconds, result.count));
                     overlayView.setBestScore(scoreStore.bestTimed(roundSeconds));
+                    scoreStore.addRound(DribbleMode.TIMED.name(), roundSeconds, result.count);
                 }
             });
         } catch (RuntimeException e) {

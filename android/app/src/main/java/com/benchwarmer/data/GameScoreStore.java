@@ -32,6 +32,15 @@ public final class GameScoreStore {
         if (points > bestContest()) prefs.edit().putInt("best_contest", points).apply();
     }
 
+    /** The finished rounds, for the chart on the Dribble tab (see {@link DribbleHistory}). */
+    public void addRound(String mode, int seconds, int count) {
+        prefs.edit().putString("rounds", DribbleHistory.add(prefs.getString("rounds", ""), mode, seconds, count)).apply();
+    }
+
+    public int[] lastRounds(String mode, int seconds, int max) {
+        return DribbleHistory.counts(prefs.getString("rounds", ""), mode, seconds, max);
+    }
+
     /** @return true when {@code count} dribbles is a new best for a round of this length (and it was saved) */
     public boolean submitTimed(int seconds, int count) {
         if (count <= bestTimed(seconds)) return false;

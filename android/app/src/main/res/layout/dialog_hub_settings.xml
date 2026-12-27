@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-wide settings, from the gear on every tab. Camera and court settings stay on the shooting screen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        style="@style/CardTitle"
+        android:text="Settings" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/hubSpeech"
+        style="@style/Switch"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="8dp"
+        android:text="Spoken results" />
+
+    <TextView
+        style="@style/CardNote"
+        android:text="Countdown before counting starts" />
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/hubCountdown"
+        style="@style/Segments">
+
+        <Button
+            android:id="@+id/hub10"
+            style="@style/Segment"
+            android:text="10 s" />
+
+        <Button
+            android:id="@+id/hub5"
+            style="@style/Segment"
+            android:text="5 s" />
+
+        <Button
+            android:id="@+id/hub0"
+            style="@style/Segment"
+            android:text="Off" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <Button
+        android:id="@+id/hubPlayer"
+        style="@style/SettingRow"
+        android:text="Player card" />
+
+    <Button
+        android:id="@+id/hubHistory"
+        style="@style/SettingRow"
+        android:text="All sessions" />
+</LinearLayout>

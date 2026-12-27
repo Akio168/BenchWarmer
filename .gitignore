@@ -34,6 +34,8 @@ desktop.ini
 
 # Pictures of the developer for the loading screen (this repository is public)
 android/app/src/main/assets/loading/
+# Example photo on the Coach tab (Keith Allison, CC BY-SA 2.0, Wikimedia Commons); not committed
+android/app/src/main/assets/coach/
 
 # Third-party test videos (no licence – private testing only, never commit)
 test_videos/
