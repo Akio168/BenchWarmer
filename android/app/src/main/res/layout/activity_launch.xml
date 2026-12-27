@@ -427,6 +427,15 @@
                     style="@style/Segment"
                     android:text="3-Point" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <Button
+                android:id="@+id/howToSetUp"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:text="How to set up"
+                android:textColor="@color/text_soft" />
             <LinearLayout
                 android:id="@+id/contestCard"
                 style="@style/HubCard">

@@ -39,3 +39,6 @@ android/app/src/main/assets/coach/
 
 # Third-party test videos (no licence – private testing only, never commit)
 test_videos/
+
+# Pictures of the developer for the shooting set-up guide
+android/app/src/main/assets/guide/

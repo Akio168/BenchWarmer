@@ -29,6 +29,15 @@
 
     <style name="Theme.BenchWarmer" parent="Base.Theme.BenchWarmer" />
 
+    <!-- One of the four progress marks of the set-up guide. -->
+    <style name="GuideDash">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:background">@drawable/guide_dash</item>
+    </style>
+
     <!-- The one main action of a screen. -->
     <style name="PrimaryAction" parent="Widget.Material3.Button">
         <item name="android:layout_margin">6dp</item>

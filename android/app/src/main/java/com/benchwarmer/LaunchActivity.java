@@ -36,6 +36,7 @@ import com.benchwarmer.data.WeeklyGoal;
 import com.benchwarmer.data.GameScoreStore;
 import com.benchwarmer.shots.ContestRound;
 import com.benchwarmer.ui.ContestBoardView;
+import com.benchwarmer.ui.GuidePhotoView;
 import com.benchwarmer.ui.CoachTab;
 import com.benchwarmer.ui.DribbleTab;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -350,6 +351,13 @@ public class LaunchActivity extends AppCompatActivity {
         });
         findViewById(R.id.startShoot).setOnClickListener(v -> startShooting(shootingContest()));
         findViewById(R.id.shootCamera).setOnClickListener(v -> chooseCamera());
+        View guide = findViewById(R.id.howToSetUp);
+        guide.setVisibility(GuidePhotoView.available(this) ? View.VISIBLE : View.GONE);
+        guide.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
+        // Screenshots from adb: --ez ui_guide true, with --ei ui_step 0..3 and --ef ui_t seconds.
+        if (getIntent().hasExtra("ui_guide") && savedInstanceState == null) {
+            startActivity(new Intent(this, GuideActivity.class).putExtras(getIntent().getExtras()));
+        }
         dribbleTab = new DribbleTab(this, () -> prefs.edit().putString(PREF_LAST, "dribble").apply());
         CoachTab.bind(this);
         for (int id : new int[]{R.id.settingsHome, R.id.settingsShoot, R.id.settingsDribble, R.id.settingsCoach}) {
@@ -396,6 +404,7 @@ public class LaunchActivity extends AppCompatActivity {
         prefs.edit().putString(PREF_LAST, contest ? "contest" : "free").apply();
         Intent i = new Intent(this, MainActivity.class);
         if (contest) i.putExtra(MainActivity.EXTRA_CONTEST, true);
+        if (GuideActivity.shouldShow(this)) i = new Intent(this, GuideActivity.class).putExtra(GuideActivity.EXTRA_THEN, i);
         startActivity(i);
     }
 
