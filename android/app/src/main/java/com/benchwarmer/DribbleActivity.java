@@ -1,5 +1,6 @@
 package com.benchwarmer;
 
+import android.content.Context;
 import android.Manifest;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -74,9 +75,16 @@ public class DribbleActivity extends AppCompatActivity {
 
     // Note: the screen follows the sensor (portrait and landscape). Rotating the phone recreates this activity, so a running round is lost.
     // That is accepted: the phone is leaned and left in place during a round (android:configChanges would leave the camera rotation stale).
+    /** Camera screens are always dark. Asked for here, before the screen gets its colours: asked in onCreate it was too late,
+     *  and with the app in light mode the pop-up menu came out white with white words. */
+    @Override
+    protected void attachBaseContext(Context base) {
+        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+        super.attachBaseContext(base);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);   // camera screens are always dark
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_dribble);

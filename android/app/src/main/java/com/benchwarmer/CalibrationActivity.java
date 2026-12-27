@@ -1,5 +1,6 @@
 package com.benchwarmer;
 
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -64,9 +65,16 @@ public class CalibrationActivity extends AppCompatActivity {
     private CourtCalibration current;
     private int frameW, frameH;
 
+    /** Camera screens are always dark. Asked for here, before the screen gets its colours: asked in onCreate it was too late,
+     *  and with the app in light mode the pop-up menu came out white with white words. */
+    @Override
+    protected void attachBaseContext(Context base) {
+        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+        super.attachBaseContext(base);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        getDelegate().setLocalNightMode(AppCompatDelegate.MODE_NIGHT_YES);   // camera screens are always dark
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_calibration);
