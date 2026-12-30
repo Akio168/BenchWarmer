@@ -419,7 +419,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showCameraChip() {
-        String label = cameraPosition == CameraPosition.BEHIND ? "Behind" : cameraPosition == CameraPosition.SIDELINE ? "Sideline" : "Centre";
+        String label = cameraPosition == CameraPosition.BEHIND ? "Behind-side" : cameraPosition == CameraPosition.SIDELINE ? "Sideline" : "Centre";
         ((Button) findViewById(R.id.cameraChip)).setText(label);
     }
 

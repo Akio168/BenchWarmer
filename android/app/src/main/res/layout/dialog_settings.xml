@@ -72,7 +72,7 @@
                 android:id="@+id/settingCamera"
                 style="@style/Segments">
 
-                <Button android:id="@+id/cameraBehind" style="@style/Segment" android:text="Behind" />
+                <Button android:id="@+id/cameraBehind" style="@style/Segment" android:text="Behind-side" />
                 <Button android:id="@+id/cameraSideline" style="@style/Segment" android:text="Sideline" />
                 <Button android:id="@+id/cameraCentre" style="@style/Segment" android:text="Centre" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
