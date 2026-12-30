@@ -12,11 +12,11 @@ public enum CameraPosition {
      * about 7-11 m from the basket, looking at the shooter and the hoop: the angle the rules were tuned on
      * (the 2026-11-30 session). NOT behind the baseline.
      */
-    BEHIND("behind", "behind-side"),
+    BEHIND("behind", "Behind-side"),
     /** On the sideline, looking across the court at the shooter and the rim. */
-    SIDELINE("sideline", "sideline"),
+    SIDELINE("sideline", "Sideline"),
     /** At half court on the centre line, looking toward the shooter (the rim is far away and small). */
-    CENTER("center", "center (half court)");
+    CENTER("center", "Center (half court)");
 
     private final String tag;      // short, no commas: goes into the CSV header
     private final String label;    // for the screen

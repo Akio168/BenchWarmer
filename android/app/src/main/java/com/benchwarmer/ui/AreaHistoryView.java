@@ -19,6 +19,7 @@ public class AreaHistoryView extends View {
 
     public AreaHistoryView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        text.setTypeface(Fonts.body(context));
         dp = getResources().getDisplayMetrics().density;
         text.setTextAlign(Paint.Align.CENTER);
         text.setTextSize(10 * getResources().getDisplayMetrics().scaledDensity);

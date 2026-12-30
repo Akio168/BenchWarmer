@@ -26,6 +26,8 @@ public class ScoreView extends View {
 
     public ScoreView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        big.setTypeface(Fonts.score(context));
+        small.setTypeface(Fonts.body(context));
         dp = getResources().getDisplayMetrics().density;
         card.setColor(Color.argb(190, 18, 18, 16));        // see-through: the picture runs behind it
         big.setColor(Color.WHITE);

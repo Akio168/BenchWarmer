@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
@@ -36,7 +35,7 @@ public class RingView extends View {
         arc.setColor(ContextCompat.getColor(context, R.color.action));
         text.setColor(ContextCompat.getColor(context, R.color.text_primary));
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));      // scoreboard numbers
+        text.setTypeface(Fonts.score(context));      // scoreboard numbers
     }
 
     /** Sweeps from the value shown now to {@code percent}. (The system's "animations off" setting makes this instant.) */

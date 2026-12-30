@@ -108,7 +108,7 @@
                 <Button
                     android:id="@+id/modeGame"
                     style="@style/Segment"
-                    android:text="Game" />
+                    android:text="Stars" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <com.google.android.material.button.MaterialButtonToggleGroup

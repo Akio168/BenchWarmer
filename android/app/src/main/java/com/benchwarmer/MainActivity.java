@@ -232,7 +232,7 @@ public class MainActivity extends AppCompatActivity {
             calibrationLauncher.launch(new Intent(this, CalibrationActivity.class)
                     .putExtra(CalibrationActivity.EXTRA_DEMO, true).putExtra(CalibrationActivity.EXTRA_COURT, courtType.name()));
         }
-        overlayView.setShowBoxes(prefs.getBoolean(PREF_BOXES, true));
+        overlayView.setShowBoxes(prefs.getBoolean(PREF_BOXES, false));
         showStats = prefs.getBoolean(PREF_STATS, false);
         findViewById(R.id.cameraChip).setOnClickListener(v -> showSettings());
         showCameraChip();
@@ -595,7 +595,7 @@ public class MainActivity extends AppCompatActivity {
                     showCalibrationRow(content);
                 });
         MaterialSwitch boxes = content.findViewById(R.id.settingBoxes);
-        boxes.setChecked(prefs.getBoolean(PREF_BOXES, true));
+        boxes.setChecked(prefs.getBoolean(PREF_BOXES, false));
         boxes.setOnCheckedChangeListener((v, on) -> {
             tick(v);
             prefs.edit().putBoolean(PREF_BOXES, on).apply();

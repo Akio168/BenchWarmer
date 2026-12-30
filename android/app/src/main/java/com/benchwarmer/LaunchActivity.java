@@ -9,6 +9,11 @@ import android.view.Window;
 import android.os.Build;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.os.Bundle;
 import android.transition.TransitionManager;
 import android.view.HapticFeedbackConstants;
@@ -58,6 +63,8 @@ import com.benchwarmer.ui.ShotMapView;
 import com.benchwarmer.ui.ThemeSwitch;
 import com.benchwarmer.ui.TrendView;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -185,10 +192,10 @@ public class LaunchActivity extends AppCompatActivity {
         showGoals(p);
     }
 
-    /** One row per goal of the player's position. The first child of the list is its heading, so rows start at 1. */
+    /** One row per goal of the player's position. */
     private void showGoals(PlayerProfile p) {
         ViewGroup list = findViewById(R.id.goalList);
-        while (list.getChildCount() > 1) list.removeViewAt(1);
+        list.removeAllViews();
         List<WeeklyGoal> goals = WeeklyGoal.forPosition(p.position, sessions, System.currentTimeMillis());
         int reached = 0;
         for (WeeklyGoal g : goals) {
@@ -196,7 +203,7 @@ public class LaunchActivity extends AppCompatActivity {
             View row = getLayoutInflater().inflate(R.layout.row_goal, list, false);
             ((TextView) row.findViewById(R.id.goalName)).setText(g.label);
             ((TextView) row.findViewById(R.id.goalCount)).setText(g.needsMap ? "needs court setup"
-                    : g.reached() ? "done \u2713 " + g.done : g.done + " / " + g.target);
+                    : quiet(g.done + " / " + g.target + (g.reached() ? "  \u2713" : ""), " / " + g.target, 1f));
             LinearProgressIndicator bar = row.findViewById(R.id.goalBar);
             bar.setMax(g.target);
             bar.setProgressCompat(Math.min(g.done, g.target), true);                     // true = the bar grows to its value
@@ -209,8 +216,7 @@ public class LaunchActivity extends AppCompatActivity {
             });
             list.addView(row);
         }
-        ((TextView) findViewById(R.id.goalText)).setText(reached == goals.size() ? "All weekly goals reached"
-                : reached + " of " + goals.size() + (goals.size() == 1 ? " weekly goal" : " weekly goals") + " reached");
+        ((TextView) findViewById(R.id.goalText)).setText(reached + " of " + goals.size() + (goals.size() == 1 ? " goal" : " goals"));
     }
 
     /** The bottom sheet where the player fills in the card. */
@@ -282,7 +288,7 @@ public class LaunchActivity extends AppCompatActivity {
         showPick(r);
         showRecent();
         ((TextView) findViewById(R.id.featuredDate)).setText(HistoryRows.date(r));
-        ((TextView) findViewById(R.id.featuredScore)).setText(r.makes + "/" + r.attempts);
+        ((TextView) findViewById(R.id.featuredScore)).setText(quiet(r.makes + "/" + r.attempts, "/" + r.attempts, 0.65f));
         ((TextView) findViewById(R.id.featuredDetail)).setText(CameraPosition.fromTag(r.camera).label() + " · "
                 + HistoryRows.length(r) + change(r));
         ((RingView) findViewById(R.id.featuredRing)).setPercent(r.percent());
@@ -350,7 +356,7 @@ public class LaunchActivity extends AppCompatActivity {
             if (on) showShootChoices();
         });
         findViewById(R.id.startShoot).setOnClickListener(v -> startShooting(shootingContest()));
-        findViewById(R.id.shootCamera).setOnClickListener(v -> chooseCamera());
+        findViewById(R.id.cameraRow).setOnClickListener(v -> chooseCamera());
         View guide = findViewById(R.id.howToSetUp);
         guide.setVisibility(GuidePhotoView.available(this) ? View.VISIBLE : View.GONE);
         guide.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
@@ -417,12 +423,14 @@ public class LaunchActivity extends AppCompatActivity {
         int best = scores.bestContest();
         ContestRound last = ContestRound.fromCode(scores.lastContest());
         ((ContestBoardView) findViewById(R.id.contestBoard)).setRound(last);
-        ((TextView) findViewById(R.id.contestCardBig)).setText(best == 0 ? "-- / 34" : best + " / 34");
-        ((TextView) findViewById(R.id.contestCardSmall)).setText(best == 0 ? "No full round yet. Amber rings are money balls, worth 2."
+        TextView contestBig = findViewById(R.id.contestCardBig);
+        contestBig.setText(best == 0 ? "No score yet" : best + " / 34");
+        contestBig.setTextSize(best == 0 ? 30 : 48);
+        ((TextView) findViewById(R.id.contestCardSmall)).setText(best == 0 ? "Play all 25 balls to set one. Amber rings are worth 2."
                 : "Your best. Below: your last round, " + last.points() + " points. Amber rings are worth 2.");
         ((Button) findViewById(R.id.startShoot)).setText(contest ? "Start 3-point contest" : "Start free shooting");
         ((TextView) findViewById(R.id.shootCamera))
-                .setText("Camera: " + CameraPosition.fromTag(prefs.getString("camera_position", null)).label() + "  \u00B7  change");
+                .setText(CameraPosition.fromTag(prefs.getString("camera_position", null)).label());
     }
 
     private void chooseCamera() {
@@ -444,16 +452,42 @@ public class LaunchActivity extends AppCompatActivity {
 
     private void showContinue() {
         String last = prefs.getString(PREF_LAST, "free");
-        ((Button) findViewById(R.id.continueButton)).setText("dribble".equals(last) ? "Continue: dribbling"
-                : "contest".equals(last) ? "Continue: 3-point contest" : "Continue: free shooting");
+        ((Button) findViewById(R.id.continueButton)).setText("dribble".equals(last) ? "Continue dribbling"
+                : "contest".equals(last) ? "Continue 3-point contest" : "Continue free shooting");
     }
 
-    /** "  ·  +4% on the one before", or nothing for the first session. */
+    /** A new line saying how the percentage moved since the session before, or nothing for the first session. */
     private String change(SessionRecord r) {
         int i = sessions.indexOf(r);                                     // newest first: the one before is the next in the list
         if (i < 0 || i + 1 >= sessions.size() || r.attempts == 0 || sessions.get(i + 1).attempts == 0) return "";
         long diff = Math.round(r.percent() - sessions.get(i + 1).percent());
-        return "  \u00B7  " + (diff >= 0 ? "+" : "") + diff + "% on the one before";
+        if (diff == 0) return "\nLevel with the one before";
+        return "\n" + (diff > 0 ? "Up " : "Down ") + Math.abs(diff) + (Math.abs(diff) == 1 ? " point" : " points") + " on the one before";
+    }
+
+    /** The text with its {@code tail} part greyed out and drawn at {@code size} times the normal size. */
+    private CharSequence quiet(String text, String tail, float size) {
+        SpannableString out = new SpannableString(text);             // a string that can carry styling for parts of it
+        int from = text.indexOf(tail), to = from + tail.length();
+        out.setSpan(new ForegroundColorSpan(getColor(R.color.text_muted)), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new RelativeSizeSpan(size), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return out;
+    }
+
+    /**
+     * The photo behind each tab's title, from assets/photos (not in git). Without the files the header stays plain dark.
+     * The files are small (about 30 KB), so they are read right here.
+     */
+    private void showHeaderPhotos() {
+        int[] views = {R.id.photoHome, R.id.photoShoot, R.id.photoDribble, R.id.photoCoach};
+        String[] names = {"home", "shoot", "dribble", "coach"};
+        for (int i = 0; i < views.length; i++) {
+            try (InputStream in = getAssets().open("photos/" + names[i] + ".webp")) {
+                ((ImageView) findViewById(views[i])).setImageBitmap(BitmapFactory.decodeStream(in));
+            } catch (IOException e) {
+                // no photo: the plain dark header is fine
+            }
+        }
     }
 
     /** A sheet has its own window: without this some phones draw a pale strip behind the gesture bar in the dark theme. */
@@ -499,9 +533,19 @@ public class LaunchActivity extends AppCompatActivity {
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_launch);
         Appearance.matchSystemBars(this);
+        // The top of every tab is a dark photo, so the clock and battery icons are white in both themes.
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
+        showHeaderPhotos();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.launchRoot), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, bars.top, bars.right, 0);        // the bottom bar keeps clear of the system bar itself
+            v.setPadding(bars.left, 0, bars.right, 0);               // the photo runs up under the status bar ...
+            for (int id : new int[]{R.id.homeContent, R.id.shootContent, R.id.dribbleContent, R.id.coachContent}) {
+                View content = findViewById(id);                     // ... and only the content keeps clear of it
+                content.setPadding(content.getPaddingLeft(), bars.top, content.getPaddingRight(), content.getPaddingBottom());
+            }
+            View scrim = findViewById(R.id.statusScrim);
+            scrim.getLayoutParams().height = bars.top;
+            scrim.requestLayout();
             return insets;
         });
         // An Intent is Android's message for "open this screen".

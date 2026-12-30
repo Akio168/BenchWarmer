@@ -23,6 +23,7 @@ public class ContestBoardView extends View {
 
     public ContestBoardView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        text.setTypeface(Fonts.body(context));
         dp = getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
         text.setTextSize(14 * dp);

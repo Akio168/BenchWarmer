@@ -57,7 +57,7 @@
         android:id="@+id/countdownText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-condensed"
+        android:fontFamily="@font/barlow_condensed"
         android:shadowColor="#000000"
         android:shadowRadius="16"
         android:textColor="@color/text_primary"

@@ -42,3 +42,5 @@ test_videos/
 
 # Pictures of the developer for the shooting set-up guide
 android/app/src/main/assets/guide/
+# Header photos from rawpixel (listed as CC0; licence not yet confirmed on their pages)
+android/app/src/main/assets/photos/

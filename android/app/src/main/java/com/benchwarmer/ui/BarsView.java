@@ -19,6 +19,7 @@ public class BarsView extends View {
 
     public BarsView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        label.setTypeface(Fonts.body(context));
         dp = getResources().getDisplayMetrics().density;
         label.setTextAlign(Paint.Align.CENTER);
         label.setTextSize(13 * dp);

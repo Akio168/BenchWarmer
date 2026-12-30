@@ -51,6 +51,7 @@ public class CalibrationView extends View {
 
     public CalibrationView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        textPaint.setTypeface(Fonts.score(context));
         dp = getResources().getDisplayMetrics().density;
         markerPaint.setStyle(Paint.Style.FILL);
         textPaint.setColor(Color.BLACK);

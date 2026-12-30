@@ -36,6 +36,7 @@ public class AreaBarsView extends View {
 
     public AreaBarsView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        text.setTypeface(Fonts.body(context));
         dp = getResources().getDisplayMetrics().density;
         text.setTextSize(13 * getResources().getDisplayMetrics().scaledDensity);
         text.setColor(context.getColor(R.color.text_primary));

@@ -47,6 +47,7 @@ public class LoadingView extends View {
 
     public LoadingView(Context context) {
         super(context);
+        text.setTypeface(Fonts.body(context));
         dp = context.getResources().getDisplayMetrics().density;
         for (Paint p : new Paint[]{ink, warm}) {
             p.setStyle(Paint.Style.STROKE);

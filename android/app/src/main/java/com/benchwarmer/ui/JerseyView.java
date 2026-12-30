@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -24,7 +23,7 @@ public class JerseyView extends View {
         trim.setStrokeJoin(Paint.Join.ROUND);
         digits.setColor(0xFF1C1B18);
         digits.setTextAlign(Paint.Align.CENTER);
-        digits.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        digits.setTypeface(Fonts.score(context));
         digits.setTextSize(44);
         shirt.moveTo(24, 6);
         shirt.lineTo(37, 6);

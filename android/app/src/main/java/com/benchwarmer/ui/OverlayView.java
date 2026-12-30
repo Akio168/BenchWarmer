@@ -49,11 +49,13 @@ public class OverlayView extends View {
     private static final double FLASH_SECONDS = 1.5;
 
     private VisionPipeline.FrameResult result; // only touched on the UI thread
-    private boolean showBoxes = true;           // detector boxes and labels (Developer setting)
+    private boolean showBoxes = false;          // detector boxes and labels (Developer setting)
 
     // The constructor with AttributeSet is what Android calls when the view comes from XML.
     public OverlayView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        labelPaint.setTypeface(Fonts.body(context));
+        flashPaint.setTypeface(Fonts.score(context));
         dp = getResources().getDisplayMetrics().density; // 1 dp ≈ 1/160 inch
 
         boxPaint.setStyle(Paint.Style.STROKE);

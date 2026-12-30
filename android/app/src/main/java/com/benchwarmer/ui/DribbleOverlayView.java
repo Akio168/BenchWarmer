@@ -7,7 +7,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.SystemClock;
-import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -55,7 +54,7 @@ public class DribbleOverlayView extends View {
         for (Paint p : new Paint[]{bigPaint, midPaint, smallPaint}) {
             p.setColor(PAPER);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            p.setTypeface(Fonts.score(context));
             p.setShadowLayer(6 * dp, 0, 2 * dp, Color.argb(160, 0, 0, 0));
         }
         bigPaint.setTextSize(130 * dp);

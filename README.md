@@ -306,6 +306,7 @@ MIT covers *this repository's code*. Some things you may build or add with it ca
 | Ultralytics YOLO (training / export in the notebooks) | **AGPL-3.0** | not part of the repo's source. Weights **trained or exported with Ultralytics** are derivative works under AGPL-3.0 and are therefore **not** in this repository; if you distribute an app that bundles such weights, AGPL-3.0 obligations apply to that distribution. For a commercial product use a different detector or an Ultralytics enterprise licence. |
 | MediaPipe Tasks, `pose_landmarker_lite.task` (committed) | Apache-2.0 | Google |
 | LiteRT, CameraX, AndroidX, Material components | Apache-2.0 | |
+| Barlow and Barlow Condensed fonts (`res/font`) | SIL Open Font License 1.1 | © The Barlow Project Authors; licence text in `assets/licenses/Barlow-OFL.txt` |
 | Training datasets (Roboflow Universe sources) | per dataset | listed with links in [`docs/datasets.md`](docs/datasets.md); some licences are still marked "to confirm". Images are not redistributed here. |
 | Test videos used during development | third-party, no licence | private use only, **not** in the repository |
 

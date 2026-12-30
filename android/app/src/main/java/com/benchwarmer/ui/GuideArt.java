@@ -6,7 +6,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
@@ -95,7 +94,7 @@ abstract class GuideArt extends View {
     protected void text(Canvas canvas, String s, float x, float y, float size, int color, boolean bold, Paint.Align align) {
         fill(color);
         paint.setTextSize(size);
-        paint.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        paint.setTypeface(bold ? Fonts.score(getContext()) : Fonts.body(getContext()));
         paint.setTextAlign(align);
         canvas.drawText(s, x, y, paint);
     }

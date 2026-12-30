@@ -63,9 +63,15 @@ public final class DribbleTab {
         lengths.setVisibility(timed ? View.VISIBLE : View.GONE);
         int[] last = scores.lastRounds(mode, timed ? seconds() : 0, 6);
         int big = timed ? scores.bestTimed(seconds()) : mode.equals("GAME") ? scores.best() : last.length == 0 ? 0 : last[last.length - 1];
-        text(R.id.dribbleBestBig).setText(big == 0 ? "--" : String.valueOf(big));
-        text(R.id.dribbleBestSmall).setText(timed ? "Most dribbles in " + seconds() + " seconds"
+        boolean none = big == 0 && last.length == 0;                       // nothing played yet: say what to do, not "--"
+        TextView best = text(R.id.dribbleBestBig);
+        best.setText(!none ? String.valueOf(big) : timed ? "No " + seconds() + " s score yet"
+                : mode.equals("GAME") ? "No star score yet" : "No free session yet");
+        best.setTextSize(none ? 28 : 48);
+        text(R.id.dribbleBestSmall).setText(none ? "Play one round to set it. Your last rounds show here too."
+                : timed ? "Most dribbles in " + seconds() + " seconds"
                 : mode.equals("GAME") ? "Best star score" : "Dribbles in your last free session");
+        screen.findViewById(R.id.dribbleRounds).setVisibility(none ? View.GONE : View.VISIBLE);
         BarsView bars = screen.findViewById(R.id.dribbleBars);
         bars.setValues(last);
         bars.setVisibility(last.length == 0 ? View.GONE : View.VISIBLE);
@@ -75,9 +81,9 @@ public final class DribbleTab {
 
         long now = System.currentTimeMillis();
         Drill drill = Drill.forDay((now + TimeZone.getDefault().getOffset(now)) / 86_400_000L);
-        int best = scores.bestTimed(drill.seconds);
+        int drillBest = scores.bestTimed(drill.seconds);
         text(R.id.drillTitle).setText(drill.title);
-        text(R.id.drillHow).setText(drill.how + (best > 0 ? ". Your best in this length is " + best + "." : "."));
+        text(R.id.drillHow).setText(drill.how + (drillBest > 0 ? ". Your best in this length is " + drillBest + "." : "."));
         screen.findViewById(R.id.drillCard).setOnClickListener(v -> open("TIMED", drill.seconds));
     }
 

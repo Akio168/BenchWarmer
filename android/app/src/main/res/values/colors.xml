@@ -19,4 +19,8 @@
     <color name="court_floor">#F8F6F0</color>
     <color name="court_key">#ECE8DD</color>
     <color name="court_lines">#7A7568</color>
+    <color name="chosen">#D5CFBF</color>
+    <color name="bg_clear">#00ECE8DD</color>
+    <color name="on_photo">#F4F0E6</color>
+    <color name="photo_missing">#2B2A25</color>
 </resources>

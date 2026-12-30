@@ -6,7 +6,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -47,7 +46,8 @@ public class TrendView extends View {
         label.setColor(ContextCompat.getColor(context, R.color.text_primary));
         label.setTextSize(14 * dp);
         label.setTextAlign(Paint.Align.CENTER);
-        label.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        label.setTypeface(Fonts.score(context));
+        axis.setTypeface(Fonts.body(context));
         axis.setColor(ContextCompat.getColor(context, R.color.text_muted));
         axis.setTextSize(11 * dp);
     }
