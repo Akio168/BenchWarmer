@@ -31,9 +31,16 @@ public final class SessionRecord {
     public final String court;              // CourtModel.Type name
     public final String recording;          // the session CSV this came from ("" if recording was off)
     public final List<Spot> spots;
+    public final long updatedAtMillis;      // when this record last changed; the newer copy wins in a backup
 
     public SessionRecord(long startedAtMillis, double durationSec, int makes, int attempts, int bestStreak, String camera,
                          String court, String recording, List<Spot> spots) {
+        this(startedAtMillis, durationSec, makes, attempts, bestStreak, camera, court, recording, spots, startedAtMillis);
+    }
+
+    public SessionRecord(long startedAtMillis, double durationSec, int makes, int attempts, int bestStreak, String camera,
+                         String court, String recording, List<Spot> spots, long updatedAtMillis) {
+        this.updatedAtMillis = updatedAtMillis;
         this.startedAtMillis = startedAtMillis;
         this.durationSec = durationSec;
         this.makes = makes;
@@ -60,6 +67,7 @@ public final class SessionRecord {
         sb.append("camera=").append(camera).append('\n');
         sb.append("court=").append(court).append('\n');
         sb.append("recording=").append(recording).append('\n');
+        sb.append("updated=").append(updatedAtMillis).append('\n');
         for (Spot s : spots) sb.append(String.format(Locale.US, "spot=%.3f,%.3f,%d\n", s.x, s.y, s.made ? 1 : 0));
         return sb.toString();
     }
@@ -69,7 +77,7 @@ public final class SessionRecord {
         if (text == null) return null;
         String[] lines = text.split("\n");
         if (lines.length == 0 || !"v1".equals(lines[0].trim())) return null;
-        long started = -1;
+        long started = -1, updated = -1;
         double duration = 0;
         int makes = -1, attempts = -1, streak = 0;
         String camera = "", court = "", recording = "";
@@ -89,6 +97,7 @@ public final class SessionRecord {
                     case "camera": camera = value; break;
                     case "court": court = value; break;
                     case "recording": recording = value; break;
+                    case "updated": updated = Long.parseLong(value); break;
                     case "spot": {
                         String[] p = value.split(",");
                         spots.add(new Spot(Double.parseDouble(p[0]), Double.parseDouble(p[1]), "1".equals(p[2])));
@@ -101,6 +110,7 @@ public final class SessionRecord {
             return null;
         }
         if (started < 0 || makes < 0 || attempts < 0) return null;
-        return new SessionRecord(started, duration, makes, attempts, streak, camera, court, recording, spots);
+        return new SessionRecord(started, duration, makes, attempts, streak, camera, court, recording, spots,
+                updated < 0 ? started : updated);
     }
 }

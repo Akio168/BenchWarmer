@@ -854,7 +854,7 @@ public final class VisionPipeline implements AutoCloseable {
             }
         }
         return new SessionRecord(sessionStartedMillis, s.sessionSeconds, s.makes, s.attempts, s.bestStreak,
-                sessionCamera.tag(), courtName, recorderFile, spots);
+                sessionCamera.tag(), courtName, recorderFile, spots, System.currentTimeMillis());
     }
 
     /** Applies the user's "fix last shot" tap, if any. Returns a message for the screen, or null. */

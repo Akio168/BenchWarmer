@@ -1,6 +1,7 @@
 package com.benchwarmer.data;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -93,5 +94,25 @@ public class HistoryStoreTest {
     public void missingFolderListsNothing() {
         assertEquals(0, new HistoryStore(new File(folder.getRoot(), "nope")).list().size());
         assertEquals(new ArrayList<SessionRecord>(), new HistoryStore(new File(folder.getRoot(), "nope")).list());
+    }
+
+    @Test
+    public void updatedTimeSurvivesAndOldFilesFallBackToTheStartTime() {
+        SessionRecord r = new SessionRecord(1000, 1, 1, 2, 1, "sideline", "FIBA", "", new ArrayList<>(), 5000);
+        assertEquals(5000, SessionRecord.fromText(r.toText()).updatedAtMillis);
+        assertEquals(1000, SessionRecord.fromText("v1\nstarted=1000\nmakes=1\nattempts=2\n").updatedAtMillis);
+    }
+
+    @Test
+    public void deletionsAreRememberedUntilForgotten() throws Exception {
+        HistoryStore store = new HistoryStore(folder.getRoot());
+        store.save(record(1000, 1, 2));
+        store.delete(1000);
+        assertTrue(store.deleted().contains(1000L));
+        store.save(record(1000, 1, 3));                 // the session got shots again
+        assertFalse(store.deleted().contains(1000L));
+        store.removeSynced(1000);                       // deleted on the server: nothing to send back
+        assertTrue(store.deleted().isEmpty());
+        assertTrue(store.list().isEmpty());
     }
 }
