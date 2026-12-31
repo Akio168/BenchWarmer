@@ -467,6 +467,8 @@ Don't start a phase until the previous one runs on the real phone.
 
 **2027-01-01 — backup: plan Tasks 1-7 built, never run against a server** - `data/sync/` (planner tested; client, sync and account screen untested), `backend/supabase/schema.sql`, plan `docs/superpowers/plans/2026-12-31-backup-sync.md`. Waiting for the developer's Supabase project and `android/local.properties`. Then: hand check of the calls (Task 3 step 5), copy `files/history` and the dribble/player shared_prefs BEFORE the first sign-in, then Task 8. Without the two settings the app has no Back up row and never syncs.
 
+**2027-01-01 (later) — backup works on the phone** - developer's Supabase project created, `schema.sql` run, signed-out reads refused (401/42501) on all three tables, developer signed up and in, "Backed up" shown; two syncs changed nothing on the phone and logged no errors. Phone data from before the first sign-in: `../benchwarmer-phone-data-2027-01-01.tar` (outside the repo). NOT yet tested: rows checked in the dashboard, restore, delete, airplane mode, second user, token refresh after an hour, account switching.
+
 **▶ STOPPED HERE (2026-11-20). Resume from this list.**
 - All work committed and pushed (last: v2 notebooks + app support for ball/rim/person). App on the phone = roll-in/bank-shot version, still using model v1.
 - **Next (developer, planned for 2026-11-21):** run in Colab, re-uploading each notebook (they changed): `01_dataset` (CPU) → `02_train` (T4, ~70 min, yolo26n only) → `03_export` (CPU). Paste: 01 class mapping + counts table (person should have thousands of boxes), 02 results table, 03 shapes + INT8 accuracy.

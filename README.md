@@ -295,6 +295,16 @@ Issues and pull requests are welcome. Please keep core logic in plain Java with 
 
 ---
 
+## Optional: back up your history
+
+The app works fully offline. To back up sessions, dribble rounds and the player card:
+
+1. Create a free [Supabase](https://supabase.com) project and run `backend/supabase/schema.sql` in its SQL editor.
+2. Add `supabase.url=...` and `supabase.key=...` (the **publishable** key, never the secret one) to `android/local.properties`.
+3. Build and install, then open Settings > Back up.
+
+Videos, pictures and recordings are never uploaded. Supabase's built-in email only reaches members of your own Supabase team.
+
 ## 📜 License and third-party notices
 
 The **source code of this repository is released under the [MIT License](LICENSE)** © 2026 Sakamoto Akio.
