@@ -5,6 +5,8 @@
     <!-- The app needs a camera, and must ask the user for permission to use it. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only for the optional backup of the history; detection never uses the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Android 11+ hides other apps unless they are asked for: this lets the app find the phone's speech engine. -->
     <queries>

@@ -266,7 +266,8 @@ supabase.key=sb_publishable_...
 - [ ] **Step 3: Build config.** At the top of `build.gradle.kts`:
 
 ```kotlin
-val local = java.util.Properties().apply {
+// import java.util.Properties at the very top of the file
+val local = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
