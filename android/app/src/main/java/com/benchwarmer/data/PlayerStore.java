@@ -18,9 +18,16 @@ public final class PlayerStore {
     }
 
     public void save(PlayerProfile p) {
-        prefs.edit().putString("name", p.name).putInt("number", p.number).putString("position", p.position)
-                .putInt("height", p.heightCm).apply();
+        save(p, System.currentTimeMillis());
     }
+
+    /** With the time of the change; a card from the backup keeps its own. */
+    public void save(PlayerProfile p, long updated) {
+        prefs.edit().putString("name", p.name).putInt("number", p.number).putString("position", p.position)
+                .putInt("height", p.heightCm).putLong("updated", updated).apply();
+    }
+
+    public long updated() { return prefs.getLong("updated", 0); }
 
     /** True once the player card sheet has been offered, so it only pops up by itself the first time. */
     public boolean wasAsked() { return prefs.getBoolean("asked", false); }

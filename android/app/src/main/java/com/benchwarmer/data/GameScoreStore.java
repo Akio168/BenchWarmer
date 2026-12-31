@@ -61,6 +61,18 @@ public final class GameScoreStore {
         prefs.edit().putString("rounds", text).apply();
     }
 
+    /** Takes over higher best scores from the backup. @return true when one was higher */
+    public boolean raiseBests(int stars, int timed30, int timed60, int contest) {
+        boolean raised = submit(stars);
+        raised |= submitTimed(30, timed30);
+        raised |= submitTimed(60, timed60);
+        if (contest > bestContest()) {
+            submitContest(contest);
+            raised = true;
+        }
+        return raised;
+    }
+
     public int[] lastRounds(String mode, int seconds, int max) {
         return DribbleHistory.counts(prefs.getString("rounds", ""), mode, seconds, max);
     }

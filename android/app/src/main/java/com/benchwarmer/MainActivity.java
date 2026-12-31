@@ -48,6 +48,7 @@ import com.benchwarmer.ml.VisionPipeline;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtCalibration;
 import com.benchwarmer.shots.CourtModel;
+import com.benchwarmer.data.sync.SyncManager;
 import com.benchwarmer.shots.SessionSummary;
 import com.benchwarmer.shots.ShotSession;
 import com.benchwarmer.ui.OverlayView;
@@ -774,6 +775,7 @@ public class MainActivity extends AppCompatActivity {
                     followContest(result);
                 } else if (result.sessionEnded && result.historyUpdate != null) {
                     showSessionSummary(result.historyUpdate);
+                    SyncManager.run(this, (error, changed) -> { });      // back up the finished session, if signed in
                 }
                 if (result.snapshotPath != null && waitingForSnapshot) {
                     waitingForSnapshot = false;

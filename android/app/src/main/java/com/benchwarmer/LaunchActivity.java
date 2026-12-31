@@ -57,6 +57,8 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.data.ShotClips;
+import com.benchwarmer.data.sync.SupabaseConfig;
+import com.benchwarmer.data.sync.SyncManager;
 import com.benchwarmer.shots.CameraPosition;
 import com.benchwarmer.shots.CourtModel;
 import com.benchwarmer.ui.HistoryRows;
@@ -134,6 +136,16 @@ public class LaunchActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        showEverything();
+        if (getIntent().hasExtra("ui_demo_history") || getIntent().hasExtra("ui_empty")) return;
+        // Fetch what another phone added and send what is new here; redraw only if something arrived.
+        SyncManager.run(this, (error, changed) -> {
+            if (changed && !isDestroyed()) showEverything();
+        });
+    }
+
+    /** Fills every tab from what is saved on the phone. */
+    private void showEverything() {
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
         sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
         if (getIntent().hasExtra("ui_empty")) sessions = new ArrayList<>();   // screenshots: the page before the first session
@@ -571,6 +583,12 @@ public class LaunchActivity extends AppCompatActivity {
         sheet.findViewById(R.id.hubHistory).setOnClickListener(v -> {
             sheet.dismiss();
             startActivity(new Intent(this, HistoryActivity.class));
+        });
+        View backup = sheet.findViewById(R.id.hubBackup);
+        backup.setVisibility(SupabaseConfig.available() ? View.VISIBLE : View.GONE);
+        backup.setOnClickListener(v -> {
+            sheet.dismiss();
+            startActivity(new Intent(this, AccountActivity.class));
         });
         sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         sheet.getBehavior().setSkipCollapsed(true);

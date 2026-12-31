@@ -52,4 +52,9 @@
         android:id="@+id/hubHistory"
         style="@style/SettingRow"
         android:text="All sessions" />
+
+    <Button
+        android:id="@+id/hubBackup"
+        style="@style/SettingRow"
+        android:text="Back up" />
 </LinearLayout>
