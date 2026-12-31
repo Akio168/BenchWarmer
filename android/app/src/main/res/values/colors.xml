@@ -23,4 +23,7 @@
     <color name="bg_clear">#00ECE8DD</color>
     <color name="on_photo">#F4F0E6</color>
     <color name="photo_missing">#2B2A25</color>
+    <!-- Toggles: a track with the chosen side raised on it. -->
+    <color name="seg_track">#DBD5C4</color>
+    <color name="seg_on">#FBF9F3</color>
 </resources>

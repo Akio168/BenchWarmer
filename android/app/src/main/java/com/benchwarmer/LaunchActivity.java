@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.transition.TransitionManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewParent;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.Button;
@@ -29,6 +30,7 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -490,6 +492,57 @@ public class LaunchActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * The page draws behind the status and navigation bars and keeps clear of them itself. After a light/dark switch Android
+     * reuses the old window, and the containers it builds around our layout then pad it below the status bar as well, so the
+     * insets never reach us. This switches that padding off on each of them.
+     */
+    private void keepPageBehindSystemBars() {
+        View root = findViewById(R.id.launchRoot);
+        for (ViewParent p = root.getParent(); p instanceof View && p != getWindow().getDecorView(); p = p.getParent()) {
+            View outer = (View) p;
+            outer.setFitsSystemWindows(false);
+            outer.setPadding(0, 0, 0, 0);
+        }
+        ViewCompat.requestApplyInsets(root);
+    }
+
+    /** Light mode: the photo stops just under the title, where the cream page starts (its foreground draws that edge). */
+    private void sizeHeaderPhotos(int statusBar) {
+        float dp = getResources().getDisplayMetrics().density;
+        int[] photos = {R.id.photoHome, R.id.photoShoot, R.id.photoDribble, R.id.photoCoach};
+        for (int id : photos) {
+            View photo = findViewById(id);
+            int hero = id == R.id.photoHome ? 140 : 156;                 // the header heights in the layout
+            photo.getLayoutParams().height = statusBar + Math.round((hero + 18) * dp);
+            photo.requestLayout();
+        }
+    }
+
+    /**
+     * Light mode: white clock and battery while the photo is behind them; once the page has scrolled past it, dark ones
+     * on a cream strip. Checked before every frame is drawn, which also covers switching tabs.
+     */
+    private void followPhotoWithStatusBar() {
+        View scrim = findViewById(R.id.statusScrim);
+        scrim.setBackgroundColor(ContextCompat.getColor(this, R.color.bg));
+        int[] contents = {R.id.homeContent, R.id.shootContent, R.id.dribbleContent, R.id.coachContent};
+        int[] photos = {R.id.photoHome, R.id.photoShoot, R.id.photoDribble, R.id.photoCoach};
+        scrim.getViewTreeObserver().addOnPreDrawListener(() -> {
+            boolean past = false;
+            for (int i = 0; i < contents.length; i++) {
+                View page = (View) findViewById(contents[i]).getParent().getParent();          // the tab's ScrollView
+                if (page.isShown()) past = page.getScrollY() > findViewById(photos[i]).getHeight() - 2 * scrim.getHeight();
+            }
+            float alpha = past ? 1f : 0f;
+            if (scrim.getAlpha() != alpha) {
+                scrim.setAlpha(alpha);
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(past);
+            }
+            return true;
+        });
+    }
+
     /** A sheet has its own window: without this some phones draw a pale strip behind the gesture bar in the dark theme. */
     private void darkNavigationBar(BottomSheetDialog sheet) {
         Window window = sheet.getWindow();
@@ -532,10 +585,12 @@ public class LaunchActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_launch);
+        keepPageBehindSystemBars();
         Appearance.matchSystemBars(this);
-        // The top of every tab is a dark photo, so the clock and battery icons are white in both themes.
+        // The top of every tab is a dark photo, so the clock and battery icons start out white in both themes.
         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
         showHeaderPhotos();
+        if (getResources().getBoolean(R.bool.light_bars)) followPhotoWithStatusBar();
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.launchRoot), (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(bars.left, 0, bars.right, 0);               // the photo runs up under the status bar ...
@@ -546,6 +601,7 @@ public class LaunchActivity extends AppCompatActivity {
             View scrim = findViewById(R.id.statusScrim);
             scrim.getLayoutParams().height = bars.top;
             scrim.requestLayout();
+            if (getResources().getBoolean(R.bool.light_bars)) sizeHeaderPhotos(bars.top);
             return insets;
         });
         // An Intent is Android's message for "open this screen".

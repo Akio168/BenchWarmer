@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over a header photo: darker at the top (status bar, buttons), then fading into the page colour at the bottom. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:bottom="120dp">
+        <shape>
+            <gradient android:angle="270" android:startColor="#8C121210" android:endColor="#33121210" />
+        </shape>
+    </item>
+    <item android:top="150dp">
+        <shape>
+            <gradient android:angle="270" android:startColor="#33121210" android:centerColor="#99121210" android:endColor="@color/bg" />
+        </shape>
+    </item>
+</layer-list>

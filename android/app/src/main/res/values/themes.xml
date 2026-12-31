@@ -216,8 +216,10 @@
     <style name="Segments">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">8dp</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:padding">3dp</item>
+        <item name="android:background">@drawable/bg_segment_track</item>
         <item name="singleSelection">true</item>
         <item name="selectionRequired">true</item>
     </style>
@@ -234,10 +236,10 @@
         <item name="android:textSize">17sp</item>
         <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/segment_text</item>
-        <item name="backgroundTint">@color/segment_background</item>
-        <item name="strokeColor">@color/hairline</item>
-        <item name="cornerRadius">10dp</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
+        <item name="backgroundTint">@color/segment_background</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="cornerRadius">11dp</item>
     </style>
 
     <!-- On / off switch: a tick or a cross inside the thumb. -->

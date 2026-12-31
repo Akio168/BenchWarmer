@@ -19,4 +19,6 @@
     <color name="court_lines">#D6D1C4</color>
     <color name="chosen">#3E3C35</color>
     <color name="bg_clear">#00121210</color>
+    <color name="seg_track">#2B2A25</color>
+    <color name="seg_on">#4A4840</color>
 </resources>

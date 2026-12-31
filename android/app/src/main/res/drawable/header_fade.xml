@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Over a header photo: darker at the top (status bar, buttons), then fading into the page colour at the bottom. -->
+<!-- LIGHT mode, over a header photo: darker at the top (status bar, buttons) and behind the title, then a clean rounded
+     edge of page colour. It does not fade into the cream page: that looked like grey fog. (Dark mode: drawable-night.) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:bottom="120dp">
+    <item>
         <shape>
-            <gradient android:angle="270" android:startColor="#8C121210" android:endColor="#33121210" />
+            <gradient android:angle="270" android:startColor="#8C121210" android:centerColor="#0F121210" android:endColor="#A6121210" />
         </shape>
     </item>
-    <item android:top="150dp">
+    <item android:height="18dp" android:gravity="bottom">
         <shape>
-            <gradient android:angle="270" android:startColor="#33121210" android:centerColor="#99121210" android:endColor="@color/bg" />
+            <solid android:color="@color/bg" />
+            <corners android:topLeftRadius="18dp" android:topRightRadius="18dp" />
         </shape>
     </item>
 </layer-list>
