@@ -140,12 +140,15 @@ public class LaunchActivity extends AppCompatActivity {
         if (getIntent().hasExtra("ui_demo_history") || getIntent().hasExtra("ui_empty")) return;
         // Fetch what another phone added and send what is new here; redraw only if something arrived.
         SyncManager.run(this, (error, changed) -> {
-            if (changed && !isDestroyed()) showEverything();
+            if (shownDataVersion != SyncManager.dataVersion() && !isDestroyed()) showEverything();
         });
     }
 
+    private int shownDataVersion;      // SyncManager.dataVersion() the screen was last filled with
+
     /** Fills every tab from what is saved on the phone. */
     private void showEverything() {
+        shownDataVersion = SyncManager.dataVersion();
         boolean demo = getIntent().hasExtra("ui_demo_history");          // made-up sessions, for looking at the design
         sessions = demo ? demoSessions() : HistoryRows.store(this).list();          // newest first
         if (getIntent().hasExtra("ui_empty")) sessions = new ArrayList<>();   // screenshots: the page before the first session

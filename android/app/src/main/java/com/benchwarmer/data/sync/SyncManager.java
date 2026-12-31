@@ -7,6 +7,7 @@ import android.util.Log;
 import com.benchwarmer.data.DribbleHistory;
 import com.benchwarmer.data.GameScoreStore;
 import com.benchwarmer.data.HistoryStore;
+import com.benchwarmer.data.PlayerProfile;
 import com.benchwarmer.data.PlayerStore;
 import com.benchwarmer.data.SessionRecord;
 import com.benchwarmer.ui.HistoryRows;
@@ -14,6 +15,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,6 +34,19 @@ public final class SyncManager {
     }
 
     private static final ExecutorService THREAD = Executors.newSingleThreadExecutor();
+    private static volatile int dataVersion;      // goes up each time a sync brings something to this phone
+
+    public static int dataVersion() {
+        return dataVersion;
+    }
+
+    /** A message a player can act on. */
+    public static String describe(Exception e) {
+        if (e instanceof UnknownHostException || e instanceof ConnectException || e instanceof SocketTimeoutException) {
+            return "No internet connection";
+        }
+        return e.getMessage() == null ? "Could not reach the backup" : e.getMessage();
+    }
 
     /** For the account screen's network calls, so they queue behind a running sync. */
     public static void execute(Runnable work) {
@@ -46,9 +63,10 @@ public final class SyncManager {
             try {
                 changed = syncNow(app);
             } catch (IOException | JSONException | RuntimeException e) {       // a backup must never crash the app
-                error = e.getMessage() == null ? "Could not back up" : e.getMessage();
+                error = describe(e);
                 Log.w("Backup", "sync failed", e);
             }
+            if (changed) dataVersion++;
             String message = error;
             boolean got = changed;
             new Handler(Looper.getMainLooper()).post(() -> done.done(message, got));
@@ -62,7 +80,7 @@ public final class SyncManager {
         HistoryStore history = HistoryRows.store(context);
 
         List<SyncPlanner.Remote> remote = new ArrayList<>();
-        JSONArray rows = client.select("sessions");
+        JSONArray rows = client.select("sessions", "started_at");
         for (int i = 0; i < rows.length(); i++) remote.add(SyncRows.session(rows.getJSONObject(i)));
         Set<Long> deleted = history.deleted();
         SyncPlanner.Plan plan = SyncPlanner.sessions(history.list(), deleted, remote);
@@ -78,26 +96,29 @@ public final class SyncManager {
 
         GameScoreStore scores = new GameScoreStore(context);
         List<DribbleHistory.Round> mine = DribbleHistory.rounds(scores.roundsText());
-        List<DribbleHistory.Round> theirs = SyncRows.rounds(client.select("dribble_rounds"));
+        List<DribbleHistory.Round> theirs = SyncRows.rounds(client.select("dribble_rounds", "id"));
         JSONArray newRounds = new JSONArray();
         for (DribbleHistory.Round r : SyncPlanner.missingFrom(theirs, mine)) newRounds.put(SyncRows.row(r));
         client.upsert("dribble_rounds", "user_id,id", newRounds);
-        List<DribbleHistory.Round> fetched = SyncPlanner.missingFrom(mine, theirs);
-        if (!fetched.isEmpty()) {
+        String before = scores.roundsText();                // read again: a round may have finished meanwhile
+        List<DribbleHistory.Round> merged = DribbleHistory.rounds(before);
+        merged.addAll(SyncPlanner.missingFrom(merged, theirs));
+        Collections.sort(merged, (a, b) -> Long.compare(a.playedAt, b.playedAt));
+        String after = DribbleHistory.text(merged);
+        if (!after.equals(before)) {
             changed = true;
-            mine.addAll(fetched);
-            Collections.sort(mine, (a, b) -> Long.compare(a.playedAt, b.playedAt));
-            scores.saveRoundsText(DribbleHistory.text(mine));
+            scores.saveRoundsText(after);
         }
 
         PlayerStore players = new PlayerStore(context);
-        JSONArray cards = client.select("player");
+        JSONArray cards = client.select("player", "user_id");
         if (cards.length() > 0) {
             JSONObject c = cards.getJSONObject(0);
             changed |= scores.raiseBests(c.getInt("best_stars"), c.getInt("best_30"), c.getInt("best_60"), c.getInt("best_contest"));
             // An empty card here never overwrites the backed-up one (a new phone).
-            if (c.getLong("updated_at") > players.updated() || players.load().isEmpty()) {
-                players.save(SyncRows.player(c), c.getLong("updated_at"));
+            PlayerProfile theirCard = SyncRows.player(c);
+            if (!theirCard.isEmpty() && (c.getLong("updated_at") > players.updated() || players.load().isEmpty())) {
+                players.save(theirCard, c.getLong("updated_at"));
                 changed = true;
             }
         }

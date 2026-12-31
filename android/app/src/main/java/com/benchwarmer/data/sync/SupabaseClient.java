@@ -32,10 +32,10 @@ public final class SupabaseClient {
         call("POST", "/auth/v1/signup", null, null, credentials(email, password));
     }
 
-    public JSONArray select(String table) throws IOException {
+    public JSONArray select(String table, String orderBy) throws IOException {
         JSONArray all = new JSONArray();
         for (int from = 0; ; from += 1000) {
-            String body = call("GET", "/rest/v1/" + table + "?select=*&limit=1000&offset=" + from, token(), null, null);
+            String body = call("GET", "/rest/v1/" + table + "?select=*&order=" + orderBy + "&limit=1000&offset=" + from, token(), null, null);
             try {
                 JSONArray page = new JSONArray(body);
                 for (int i = 0; i < page.length(); i++) all.put(page.get(i));

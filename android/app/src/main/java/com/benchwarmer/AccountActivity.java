@@ -77,11 +77,11 @@ public class AccountActivity extends AppCompatActivity {
                 if (create) client.signUp(email, password);
                 else client.signIn(email, password);
                 runOnUiThread(() -> {
-                    if (create) show("Open the link in the email we sent, then sign in.");
+                    if (create) show("Open the link in the email we sent, then sign in here. The page it opens may not load; that is fine.");
                     else signedIn();
                 });
             } catch (IOException | RuntimeException e) {
-                String why = e.getMessage() == null ? "No connection" : e.getMessage();
+                String why = SyncManager.describe(e);
                 runOnUiThread(() -> show(why));
             }
         });
