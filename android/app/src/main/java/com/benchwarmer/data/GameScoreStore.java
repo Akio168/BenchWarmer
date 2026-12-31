@@ -3,6 +3,8 @@ package com.benchwarmer.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.UUID;
+
 /** The best results on this phone: the Star game score, the most dribbles in a 30 s and a 60 s round, and the 3-point contest. */
 public final class GameScoreStore {
 
@@ -43,7 +45,20 @@ public final class GameScoreStore {
 
     /** The finished rounds, for the chart on the Dribble tab (see {@link DribbleHistory}). */
     public void addRound(String mode, int seconds, int count) {
-        prefs.edit().putString("rounds", DribbleHistory.add(prefs.getString("rounds", ""), mode, seconds, count)).apply();
+        prefs.edit().putString("rounds", DribbleHistory.add(prefs.getString("rounds", ""), mode, seconds, count,
+                System.currentTimeMillis(), UUID.randomUUID().toString())).apply();
+    }
+
+    /** The kept rounds as text; rounds from before IDs were kept get theirs here, once. */
+    public String roundsText() {
+        String raw = prefs.getString("rounds", "");
+        String upgraded = DribbleHistory.text(DribbleHistory.rounds(raw));
+        if (!upgraded.equals(raw)) prefs.edit().putString("rounds", upgraded).apply();
+        return upgraded;
+    }
+
+    public void saveRoundsText(String text) {
+        prefs.edit().putString("rounds", text).apply();
     }
 
     public int[] lastRounds(String mode, int seconds, int max) {

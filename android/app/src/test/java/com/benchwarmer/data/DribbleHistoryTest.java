@@ -5,16 +5,25 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import java.util.List;
+
 public class DribbleHistoryTest {
 
     @Test
     public void keepsTheNewestRoundsPerModeOldestFirst() {
         String text = "";
-        for (int i = 1; i <= 25; i++) text = DribbleHistory.add(text, "TIMED", 60, i);
-        text = DribbleHistory.add(text, "GAME", 0, 500);
-        assertArrayEquals(new int[]{23, 24, 25}, DribbleHistory.counts(text, "TIMED", 60, 3));
-        assertArrayEquals(new int[]{500}, DribbleHistory.counts(text, "GAME", 0, 6));
+        for (int i = 1; i <= DribbleHistory.KEEP + 5; i++) text = DribbleHistory.add(text, "TIMED", 60, i, i, "id" + i);
+        assertArrayEquals(new int[]{503, 504, 505}, DribbleHistory.counts(text, "TIMED", 60, 3));
         assertEquals(DribbleHistory.KEEP, text.split(";").length);
+    }
+
+    @Test
+    public void oldThreeFieldRoundsStillCountAndGetAnIdOnce() {
+        List<DribbleHistory.Round> rounds = DribbleHistory.rounds("TIMED,30,7;");
+        assertEquals(0, rounds.get(0).playedAt);
+        String upgraded = DribbleHistory.text(rounds);
+        assertEquals(rounds.get(0).id, DribbleHistory.rounds(upgraded).get(0).id);
+        assertArrayEquals(new int[]{7}, DribbleHistory.counts(upgraded, "TIMED", 30, 6));
     }
 
     @Test
