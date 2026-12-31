@@ -436,7 +436,7 @@ public final class SyncPlanner {
 
 **Files:** Create `J/data/sync/SupabaseClient.java`, `J/data/sync/Account.java`.
 
-**Produces:** `Account(Context)`: `signedIn()`, `email()`, `userId()`, `backupUser()`, `setBackupUser(String)`, `lastBackup()`, `setLastBackup(long)`, `signOut()`. `SupabaseClient(Account)`: `signIn(email, password)`, `signUp(email, password)`, `JSONArray select(table)`, `upsert(table, onConflict, JSONArray)`; all throw `IOException`, and `SupabaseClient.SignedOut extends IOException`.
+**Produces:** `Account(Context)`: `signedIn()`, `email()`, `userId()`, `backupUser()`, `setBackupUser(String)`, `lastBackup()`, `setLastBackup(long)`, `signOut()`, and for the client `save(access, refresh, expiresAtMillis, userId, email)`, `accessToken()`, `refreshToken()`, `expiresAt()`. `SupabaseClient(Account)`: `signIn(email, password)`, `signUp(email, password)`, `JSONArray select(table)`, `upsert(table, onConflict, JSONArray)`; all throw `IOException`, and `SupabaseClient.SignedOut extends IOException`.
 
 - [ ] **Step 1: `Account`** keeps `access`, `refresh`, `expires`, `user`, `email`, `backup_user`, `last_backup` in SharedPreferences **`account`** (the name excluded in Task 3). `signOut()` removes the first five only. The password is never stored.
 - [ ] **Step 2: `SupabaseClient`:**
